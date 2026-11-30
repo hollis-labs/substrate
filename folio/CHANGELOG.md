@@ -6,6 +6,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+### Changed
+
+- Folio's writer now imports the materialize engine from its new home,
+  `github.com/hollis-labs/libs/harness/core/workspace/materialize` (and its
+  `artifact` package), at the BOM's `harness/core` pin. The standalone
+  `github.com/hollis-labs/go-materialize` repository no longer exists, so a direct
+  module fetch failed. Generated output is unchanged; adopters do nothing.
+
 ### Removed
 
 - Archived and retired app-ade, app-chat, app-dashboard, substrate-frontend and sysop-ui.
