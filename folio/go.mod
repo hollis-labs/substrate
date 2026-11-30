@@ -4,7 +4,7 @@ go 1.26.11
 
 require (
 	github.com/charmbracelet/huh v1.0.0
-	github.com/hollis-labs/go-materialize v0.0.0-20260918203624-4190b433a343
+	github.com/hollis-labs/libs/harness/core v0.17.1-0.20261119210534-e787671699c2
 	github.com/hollis-labs/substrate v0.1.1-0.20261119145946-6a4bb696c942
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.9
@@ -38,6 +38,7 @@ require (
 	github.com/muesli/ansi v0.0.0-20230316100256-276c6243b2f6 // indirect
 	github.com/muesli/cancelreader v0.2.2 // indirect
 	github.com/muesli/termenv v0.16.0 // indirect
+	github.com/pelletier/go-toml/v2 v2.2.4 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
 	golang.org/x/sync v0.24.0 // indirect

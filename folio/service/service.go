@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hollis-labs/go-materialize/artifact"
-	"github.com/hollis-labs/go-materialize/materialize"
+	"github.com/hollis-labs/libs/harness/core/workspace/materialize"
+	"github.com/hollis-labs/libs/harness/core/workspace/materialize/artifact"
 	"github.com/hollis-labs/substrate/folio/internal/compose"
 	"github.com/hollis-labs/substrate/folio/internal/deployment"
 	"github.com/hollis-labs/substrate/folio/internal/manifest"
