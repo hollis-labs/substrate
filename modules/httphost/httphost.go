@@ -29,6 +29,10 @@
 // Harden adds a Host check, an Origin check on writes, a body limit, panic recovery and a
 // credential-free access log, to Handler's result or to an app's own handler. It is opt-in:
 // Handler applies it when Options.Harden is set or a hardening key is configured under httphost:.
+//
+// httphost.frame_ancestors adds an enforced Content-Security-Policy for a list of origins.
+// The policy applies alongside any policies set by the app.
+//
 // # Unknown paths and wrong methods
 //
 // A request that no route or mount matches falls to the SPA at "/" (the placeholder page when
@@ -139,6 +143,11 @@ type Mount struct {
 // Handler builds the app handler after all modules have started, so modules
 // that published handlers (health, capabilities) are mounted.
 func Handler(app *module.App, o Options) (http.Handler, error) {
+	cfg, _ := app.Config["httphost"].(map[string]any)
+	framePolicy, err := frameAncestorsPolicy(cfg)
+	if err != nil {
+		return nil, err
+	}
 	if err := checkRawPrefixes(app, o); err != nil {
 		return nil, err
 	}
@@ -146,7 +155,6 @@ func Handler(app *module.App, o Options) (http.Handler, error) {
 		return nil, fmt.Errorf("httphost: NotFound replaces the SPA; set it or Assets, not both")
 	}
 	if o.NotFound == nil && o.Assets == nil {
-		cfg, _ := app.Config["httphost"].(map[string]any)
 		switch v, _ := cfg["fallback"].(string); v {
 		case "", "spa":
 		case "not_found":
@@ -245,15 +253,21 @@ func Handler(app *module.App, o Options) (http.Handler, error) {
 		outer.Handle("/api/", h.Handler())
 	}
 	outer.Handle("/", rest)
+	var result http.Handler = outer
 	if o.Harden != nil {
-		return Harden(app, outer, *o.Harden)
-	}
-	if hardenConfigured(app) {
+		result, err = Harden(app, result, *o.Harden)
+	} else if hardenConfigured(app) {
 		// Turned on by config alone: only what is configured runs (no panic guard, no default
 		// body limit), so turning on one key (the access log) changes no other request.
-		return harden(app, outer, HardenOptions{}, false)
+		result, err = harden(app, result, HardenOptions{}, false)
 	}
-	return outer, nil
+	if err != nil {
+		return nil, err
+	}
+	if framePolicy != "" {
+		result = withFrameAncestors(result, framePolicy)
+	}
+	return result, nil
 }
 
 // fallback serves "/" on the outer mux. A wrong method on a path a method-specific pattern

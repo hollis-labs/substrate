@@ -82,6 +82,12 @@ root.AddCommand(serveCmd(run.App))      // serve is the default command
   override to wait for, so `AfterConfig` runs once before the first module starts. Hooks run once per start.
 - `serve` builds the handler with `httphost.Handler(app, httphost.Options{Assets, Routes, Mounts})` and runs it with
   `httphost.Serve(ctx, app, handler, ...)`, which also checks the bind address against the auth mode.
+- Set `httphost.frame_ancestors` to the embedding origins in the app's deployment config. For example,
+  `httphost: {frame_ancestors: ["https://workspace.example", "https://dashboard.example"]}`.
+  Entries are explicit HTTP(S) origins with optional ports. Include the app's own origin if same-origin
+  embedding is needed. This adds an enforced CSP policy alongside any the app or proxy already serves.
+  Operating with a pre-existing restrictive `frame-ancestors` requires updating that policy as well.
+  Omit the option or use an empty list to retain the app's existing framing policy.
 - Shut down on `SIGINT` and `SIGTERM` (`signal.NotifyContext`), stop accepting work, drain, then stop modules. Test
   the signal path with a real process; a daemon that ignores `SIGTERM` is killed by its supervisor mid-write.
 - Long-lived handlers (SSE, WebSocket, long poll) must watch `httphost.Stopping(r)`, a channel closed when `Serve`'s
