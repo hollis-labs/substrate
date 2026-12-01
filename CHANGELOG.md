@@ -23,6 +23,8 @@ minor releases may break APIs.
 
 ### Added
 
+- BOM `app_libs`: `agent/chat` v0.2.0 → v0.4.0 (additive: send-now `SteerAs` with the optional `chat.Steerer`, `Service.Notify`, `Service.Compact` with the optional `Compactor`; an empty `History` returns `[]`, not `null`) and new `agent/acp` v0.1.0 (Agent Client Protocol bridge, first used by `nanite acp`). An app that imports `agent/chat` moves it to v0.4.0 when it moves its Substrate pin (`substrate pins sync --app .`); no code changes needed.
+
 - `httphost.frame_ancestors` lets app config declare allowed embedding origins. The host adds an enforced CSP alongside app policies. The key accepts exact HTTP(S) origins with optional ports.
 
 - Framework BOM adopts `security/auth` v0.4.0 (rotating parent credentials and preserved claims), `ui/ui-go` v0.5.0 (Codex app-server chatstream adapter), and `mcp/plugin-mcp` v0.10.0. Consumer application pins and archived frontend kit adoption remain separate.
