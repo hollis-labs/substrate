@@ -228,6 +228,25 @@ func Handler(app *module.App, o Options) (http.Handler, error) {
 			}
 		}
 	}
+	// Prefer an application's existing hand-served discovery endpoint during adoption.
+	published, err := serviceDiscovery(app, cfg)
+	if err != nil {
+		return nil, err
+	}
+	supplied := map[string]bool{}
+	for _, m := range o.Mounts {
+		supplied[m.Pattern] = true
+		supplied["GET "+m.Pattern] = true
+	}
+	for _, r := range module.Routes(app) {
+		supplied[r.Pattern()] = true
+		supplied["GET "+r.Pattern()] = true
+	}
+	for _, m := range published {
+		if !supplied[m.Pattern] {
+			o.Mounts = append(o.Mounts, m)
+		}
+	}
 	for _, m := range o.Mounts {
 		if err := checkMount(m); err != nil {
 			return nil, err

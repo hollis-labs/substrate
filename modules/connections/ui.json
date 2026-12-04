@@ -1,0 +1,8 @@
+{
+  "schema_version": 0,
+  "module": "connections",
+  "routes": [
+    {"method":"GET","path":"/api/connections","scope":"{app}.admin"},
+    {"method":"POST","path":"/api/connections/discover","scope":"{app}.admin"}
+  ]
+}

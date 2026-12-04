@@ -5,21 +5,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/hollis-labs/substrate/servicedoc"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 )
 
 // Discovery runs before enrollment. Never use a target's authenticated client,
 // send cookies, or follow a redirect to another origin.
-func fetchManifest(ctx context.Context, base string, transport http.RoundTripper) (json.RawMessage, error) {
-	u, err := url.Parse(strings.TrimSpace(base))
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
-		return nil, errors.New("connections: enter an HTTPS service origin")
+func Discover(ctx context.Context, base string, transport http.RoundTripper) (*servicedoc.Manifest, error) {
+	u, err := servicedoc.ServiceURL(strings.TrimSpace(base))
+	if err != nil {
+		return nil, err
 	}
-	u.Path = "/.well-known/service.json"
+	u = u.JoinPath(servicedoc.Path)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, err
@@ -42,9 +42,12 @@ func fetchManifest(ctx context.Context, base string, transport http.RoundTripper
 	if len(body) > max {
 		return nil, errors.New("connections: service manifest exceeds 1 MiB")
 	}
-	var object map[string]json.RawMessage
-	if json.Unmarshal(body, &object) != nil || len(object) == 0 {
-		return nil, errors.New("connections: invalid service manifest object")
+	var manifest servicedoc.Manifest
+	if err := json.Unmarshal(body, &manifest); err != nil {
+		return nil, errors.New("connections: invalid service manifest JSON")
 	}
-	return body, nil
+	if err := manifest.Validate(); err != nil {
+		return nil, err
+	}
+	return &manifest, nil
 }

@@ -19,6 +19,12 @@ func init() { module.Register(mod{}) }
 
 type mod struct{}
 
+type report struct {
+	App     string   `json:"app"`
+	Started []string `json:"started"`
+	Linked  []string `json:"linked"`
+}
+
 func (mod) Name() string { return "capabilities" }
 
 // UI declares GET /api/capabilities, scope "<app>.read" unless the app sets
@@ -28,12 +34,10 @@ func (mod) UI() ui.Contribution { return ui.MustParse(uiJSON) }
 
 func (m mod) Start(_ context.Context, app *module.App) error {
 	return module.AddRoutes(app, m.UI(), map[string]http.Handler{
-		"GET /api/capabilities": http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		"GET /api/capabilities": module.JSONRoute(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"app": app.Name, "started": app.Started, "linked": module.Linked(),
-			})
-		}),
+			_ = json.NewEncoder(w).Encode(report{App: app.Name, Started: app.Started, Linked: module.Linked()})
+		}), nil, report{}),
 	})
 }
 
