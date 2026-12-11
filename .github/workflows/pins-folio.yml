@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   mirror:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, build]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6

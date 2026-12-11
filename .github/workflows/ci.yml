@@ -12,18 +12,18 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, build]
     services:
       postgres:
         image: postgres:17
         env:
           POSTGRES_HOST_AUTH_METHOD: trust # a throwaway container on the job network
-        ports: ["5432:5432"]
+        ports: ["5432"] # random host port: several jobs share each self-hosted builder
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       SUBSTRATE_REQUIRE_POSTGRES: "1"
-      SUBSTRATE_TEST_POSTGRES_DSN: postgres://postgres@localhost:5432/postgres?sslmode=disable
+      SUBSTRATE_TEST_POSTGRES_DSN: postgres://postgres@localhost:${{ job.services.postgres.ports['5432'] }}/postgres?sslmode=disable
     steps:
       - uses: actions/checkout@v5
         with:
