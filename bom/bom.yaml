@@ -50,10 +50,10 @@ third_party:
   github.com/jackc/pgx/v5: v5.11.0   # pgconn.ParseConfig, to show a Postgres store's host:port/database without credentials (database module); the version libs core/store requires
   github.com/spf13/cobra: v1.10.2   # CLI standard (matches torque, tether, hadron, cerberus)
   gopkg.in/yaml.v3: v3.0.1          # manifest and BOM parsing
-  golang.org/x/crypto: v0.58.0      # password hashing (identity module)
-  golang.org/x/term: v0.47.0        # no-echo password prompt (identity offline bootstrap); the version x/crypto requires
+  golang.org/x/crypto: v0.60.0      # password hashing (identity module)
+  golang.org/x/term: v0.48.0        # no-echo password prompt (identity offline bootstrap); the version x/crypto requires
   github.com/modelcontextprotocol/go-sdk: v1.8.0   # MCP stdio transport (go-mcp wraps it)
-  golang.org/x/sys: v0.49.0         # unix peer credentials on darwin (httphost.PeerCredentials); the version x/crypto requires
+  golang.org/x/sys: v0.50.0         # unix peer credentials on darwin (httphost.PeerCredentials); the version x/crypto requires
   github.com/go-webauthn/webauthn: v0.18.2   # passkeys (identity module: WebAuthn registration and sign-in)
   github.com/descope/virtualwebauthn: v1.0.5   # test only: a software authenticator for the identity passkey tests
   rsc.io/qr: v0.2.0                 # the QR code of a TOTP enrollment link (identity module), drawn server side as SVG
