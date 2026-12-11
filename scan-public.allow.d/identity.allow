@@ -1,0 +1,3 @@
+# identity: gitleaks findings triaged 2026-12-11 (Cerberus). gitleaks only runs where it is on PATH, which the
+# self-hosted build runners have and hosted runners did not, so this surfaced with the move to self-hosted CI.
+generic-api-key modules/identity/totp_test.go RFC 6238 appendix B public test vector (base32 of "12345678901234567890"); not a credential.
