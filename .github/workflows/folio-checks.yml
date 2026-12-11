@@ -44,6 +44,7 @@ jobs:
         with:
           go-version-file: folio/go.mod
           cache-dependency-path: folio/go.sum
+          cache: false   # self-hosted: the module cache persists on the builder
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -73,6 +74,7 @@ jobs:
         with:
           go-version-file: folio/go.mod
           cache-dependency-path: folio/go.sum
+          cache: false   # self-hosted: the module cache persists on the builder
       - uses: golangci/golangci-lint-action@v7
         with:
           version: v2.11.4
@@ -87,6 +89,7 @@ jobs:
         with:
           go-version-file: folio/go.mod
           cache-dependency-path: folio/go.sum
+          cache: false   # self-hosted: the module cache persists on the builder
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
