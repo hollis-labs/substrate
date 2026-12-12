@@ -8,7 +8,7 @@ modules:
 config:
 
   logging: { level: info, format: text }
-  httphost: { addr: "127.0.0.1:{{ .inputs.http_port }}" }
+  httphost: { addr: "127.0.0.1:{{ .inputs.http_port }}", publish_service: true }
   database:
     sqlite: { path: {{ .inputs.repo_name }}.db }
   auth: { mode: enforce }

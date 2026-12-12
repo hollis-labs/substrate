@@ -10,5 +10,5 @@ config:
 {{- end }}
   logging: { level: info, format: text }
 {{- if eq .inputs.tool_kind "service" }}
-  httphost: { addr: "127.0.0.1:{{ .inputs.http_port }}" }
+  httphost: { addr: "127.0.0.1:{{ .inputs.http_port }}", publish_service: true }
 {{- end }}

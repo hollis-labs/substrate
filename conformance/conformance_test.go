@@ -22,6 +22,7 @@ import (
 	_ "github.com/hollis-labs/substrate/modules/capabilities"
 	_ "github.com/hollis-labs/substrate/modules/cli"
 	_ "github.com/hollis-labs/substrate/modules/config"
+	_ "github.com/hollis-labs/substrate/modules/connections"
 	_ "github.com/hollis-labs/substrate/modules/database"
 	_ "github.com/hollis-labs/substrate/modules/events"
 	_ "github.com/hollis-labs/substrate/modules/health"
