@@ -80,6 +80,9 @@ const Section = "Telemetry"
 // or an exit for longer.
 const flushTimeout = 5 * time.Second
 
+// initExporters starts the exporters; a test replaces it to make a start fail.
+var initExporters = hotel.Init
+
 // Config is the telemetry setup. The zero value is off.
 type Config struct {
 	Enabled        bool
@@ -181,7 +184,8 @@ type state struct {
 	rec    *hotel.Recorder
 }
 
-// Config returns the settings in force.
+// Config returns the settings last requested. After a failed start it still holds them (with
+// Enabled true) while Enabled reports false; applying the same settings again retries.
 func (c *Controller) Config() Config {
 	if c == nil {
 		return Config{}
@@ -261,9 +265,9 @@ func (c *Controller) ApplySetting(ctx context.Context, key string, value any) er
 	return c.Apply(ctx, cfg)
 }
 
-// Apply puts cfg in force. Unchanged settings do nothing; otherwise the running exporters are
-// flushed (within 5 s) and, when cfg is enabled, started again with the new settings. On an
-// error telemetry is off and the error says why.
+// Apply puts cfg in force. Settings already in force do nothing; otherwise the running exporters
+// are flushed (within 5 s) and, when cfg is enabled, started again with the new settings. On an
+// error telemetry is off, the error says why, and the same settings may be applied again to retry.
 func (c *Controller) Apply(ctx context.Context, cfg Config) error {
 	if c == nil {
 		return errors.New("telemetry: the module is not started")
@@ -295,14 +299,16 @@ func (c *Controller) Apply(ctx context.Context, cfg Config) error {
 	if cfg.RuntimeMetrics {
 		opts = append(opts, hotel.WithRuntimeMetrics())
 	}
-	sd, err := hotel.Init(ctx, opts...)
+	sd, err := initExporters(ctx, opts...)
 	if err != nil {
+		c.applied = false // not in force: the same settings must retry
 		return fmt.Errorf("telemetry: start the exporters: %w", err)
 	}
 	rec, err := hotel.RegisterRecorder(otel.Meter(c.app), c.app)
 	if err != nil {
 		_ = hotel.ShutdownWithTimeout(sd, flushTimeout)
 		otel.SetTracerProvider(noop.NewTracerProvider())
+		c.applied = false // not in force: the same settings must retry
 		return fmt.Errorf("telemetry: register the hollis.* instruments: %w", err)
 	}
 	c.shutdown = sd

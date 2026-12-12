@@ -2,11 +2,14 @@ package telemetry
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+
+	hotel "github.com/hollis-labs/libs/core/util/otel"
 
 	"github.com/hollis-labs/substrate/module"
 )
@@ -223,6 +226,41 @@ func TestLiveSettings(t *testing.T) {
 	if c.Enabled() {
 		t.Fatal("a refused setting changed the state")
 	}
+
+	// A start that fails is not recorded as in force: the same settings again retry.
+	realInit := initExporters
+	t.Cleanup(func() { initExporters = realInit })
+	initExporters = func(context.Context, ...hotel.Option) (func(context.Context) error, error) {
+		return nil, errors.New("collector unreachable")
+	}
+	want := c.Config()
+	want.Enabled = true
+	if err := c.Apply(ctx, want); err == nil {
+		t.Fatal("failed start reported success")
+	}
+	if c.Enabled() || !c.Config().Enabled {
+		t.Fatalf("after a failed start: Enabled %v, Config %+v", c.Enabled(), c.Config())
+	}
+	initExporters = realInit
+	if err := c.Apply(ctx, want); err != nil {
+		t.Fatal(err)
+	}
+	if !c.Enabled() || c.Recorder() == nil {
+		t.Fatal("the same settings did not retry after a failed start")
+	}
+	// The setting path retries too: fail once, then set the same value again.
+	_ = c.ApplySetting(ctx, "enabled", false)
+	initExporters = func(context.Context, ...hotel.Option) (func(context.Context) error, error) {
+		return nil, errors.New("collector unreachable")
+	}
+	if err := c.ApplySetting(ctx, "enabled", true); err == nil {
+		t.Fatal("failed start reported success")
+	}
+	initExporters = realInit
+	if err := c.ApplySetting(ctx, "enabled", true); err != nil || !c.Enabled() {
+		t.Fatalf("setting enabled again did not retry: %v", err)
+	}
+	c.Close()
 }
 
 func TestModuleStartPublishesAndStops(t *testing.T) {
