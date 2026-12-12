@@ -297,7 +297,36 @@ func Handler(app *module.App, o Options) (http.Handler, error) {
 	if framePolicy != "" {
 		result = withFrameAncestors(result, framePolicy)
 	}
+	// The telemetry module publishes its controller; read by key so httphost does not import
+	// it. It wraps everything, hardening included, so refusals are traced and counted too.
+	if v, ok := app.Value("telemetry.controller"); ok {
+		if t, ok := v.(interface {
+			Middleware(http.Handler, func(*http.Request) string) http.Handler
+		}); ok {
+			result = t.Middleware(result, routeOf(o.Routes, api, outer))
+		}
+	}
 	return result, nil
+}
+
+// routeOf names the ServeMux pattern that serves r, for telemetry labels: the app's own /api/
+// route, else a module's /api/ route (or "/api/"), else an outer pattern (/healthz, /mcp, a
+// mount, a module route outside /api/, or "/" for the SPA). Never the raw path.
+func routeOf(appRoutes, api, outer *http.ServeMux) func(*http.Request) string {
+	return func(r *http.Request) string {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			if appRoutes != nil {
+				if _, p := appRoutes.Handler(r); p != "" {
+					return p
+				}
+			}
+			if _, p := api.Handler(r); p != "" {
+				return p
+			}
+		}
+		_, p := outer.Handler(r)
+		return p
+	}
 }
 
 // fallback serves "/" on the outer mux. A wrong method on a path a method-specific pattern

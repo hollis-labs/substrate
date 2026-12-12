@@ -35,6 +35,7 @@ import (
 	_ "github.com/hollis-labs/substrate/modules/router"
 	_ "github.com/hollis-labs/substrate/modules/scheduler"
 	_ "github.com/hollis-labs/substrate/modules/secrets"
+	_ "github.com/hollis-labs/substrate/modules/telemetry"
 )
 
 func newApp(t *testing.T) *module.App {

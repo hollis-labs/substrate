@@ -31,6 +31,7 @@ var Modules = []Module{
 	{Name: "scheduler", Import: "github.com/hollis-labs/substrate/modules/scheduler", Requires: []string{"database"}, Status: "ready"},
 	{Name: "router", Import: "github.com/hollis-labs/substrate/modules/router", Status: "ready"},
 	{Name: "cli", Import: "github.com/hollis-labs/substrate/modules/cli", Requires: []string{"health"}, Status: "ready"},
+	{Name: "telemetry", Import: "github.com/hollis-labs/substrate/modules/telemetry", Status: "ready"},
 }
 
 // Profiles are composable module bundles. Names and boundaries are a starting
