@@ -23,7 +23,6 @@ jobs:
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       SUBSTRATE_REQUIRE_POSTGRES: "1"
-      SUBSTRATE_TEST_POSTGRES_DSN: postgres://postgres@localhost:${{ job.services.postgres.ports['5432'] }}/postgres?sslmode=disable
     steps:
       - uses: actions/checkout@v5
         with:
@@ -34,6 +33,9 @@ jobs:
           cache: false   # self-hosted: the module cache persists on the builder
       - run: go vet ./...
       - run: go test ./...
+        env:
+          # the job context (mapped service port) exists only at step level, not in job-level env
+          SUBSTRATE_TEST_POSTGRES_DSN: postgres://postgres@localhost:${{ job.services.postgres.ports['5432'] }}/postgres?sslmode=disable
       - name: the test suite leaves the tree clean
         run: |
           if [ -n "$(git status --porcelain)" ]; then
