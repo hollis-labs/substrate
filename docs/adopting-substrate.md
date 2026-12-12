@@ -326,6 +326,12 @@ Map every old environment variable to a config key (or drop it on purpose) and w
   `mcp.UseToolFilter`.
 - Policy: if access is a decision, use the `policy` module with your PDP in `shadow` first (audit would-be denials
   and allow), then `enforce` for release.
+- Telemetry: select the `telemetry` module (`modules.add`) instead of wiring libs `core/util/otel` yourself. It is
+  off until `telemetry.enabled` or the portfolio switch (`HOLLIS_OTEL_ENABLED`, else `<APP>_OTEL_ENABLED`) turns it
+  on; httphost then traces and counts every request by route pattern. Record anything else through
+  `telemetry.From(app).Recorder()`, which is nil while off. Every setting is live: an app with a settings menu lists
+  `Controller.Settings()` under the section `telemetry.Section` and calls `ApplySetting` when the owner changes one,
+  so telemetry is turned on or pointed elsewhere without a restart. Keep the settings in the menu, not in a file only.
 
 ## 8. The frontend
 

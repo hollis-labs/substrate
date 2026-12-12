@@ -57,6 +57,8 @@ third_party:
   github.com/go-webauthn/webauthn: v0.18.2   # passkeys (identity module: WebAuthn registration and sign-in)
   github.com/descope/virtualwebauthn: v1.0.5   # test only: a software authenticator for the identity passkey tests
   rsc.io/qr: v0.2.0                 # the QR code of a TOTP enrollment link (identity module), drawn server side as SVG
+  go.opentelemetry.io/otel: v1.47.0         # telemetry module: global providers, propagation, span attributes (the version libs core/util resolves to here)
+  go.opentelemetry.io/otel/trace: v1.47.0   # telemetry module: server spans and the no-op provider after a stop
 # Historical compatibility pins for the remaining manifest assembler; not new-app defaults.
 # Legacy scaffolds and package source are retired. Remove this compatibility data with app migrations.
 kits:                     # existing published packages; no further legacy releases planned
