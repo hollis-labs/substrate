@@ -400,7 +400,10 @@ browser against the real backend; a stub backend proves the UI only. Say plainly
 
 ### Publishing a service for app connections
 
-The HTTP host serves `GET /.well-known/service.json` and `GET /openapi.json`.
+Publishing is opt-in. Set `httphost.publish_service: true` and the HTTP host
+serves `GET /.well-known/service.json` and `GET /openapi.json` without sign-in;
+together they list every registered route and its scope. Leave it unset (or
+`false`) for an app whose route map should not be public.
 Set `httphost.public_url` to the external service URL (including its gateway
 prefix). Set `httphost.base_url` if callers use a separate API base. The app
 name supplies the audience unless `httphost.audience` is configured.
@@ -422,3 +425,8 @@ go mod tidy
 Pass the caller's authenticated HTTP client using the generated
 `WithHTTPClient` option. Use the public manifest to select scopes and the API
 base. Access credentials belong to the connection, never in the manifest.
+
+The Substrate Folio presets (`substrate-baseline`, and `substrate-tool-baseline`
+for services) set `publish_service: true` in the generated `substrate.yaml`.
+When porting an app by hand, decide explicitly and record the choice in its
+config.

@@ -228,10 +228,21 @@ func Handler(app *module.App, o Options) (http.Handler, error) {
 			}
 		}
 	}
-	// Prefer an application's existing hand-served discovery endpoint during adoption.
-	published, err := serviceDiscovery(app, cfg)
-	if err != nil {
-		return nil, err
+	// Service discovery is opt-in: an app publishes its manifest and OpenAPI
+	// document only when httphost.publish_service is true. Prefer an application's
+	// existing hand-served discovery endpoint during adoption.
+	var published []Mount
+	switch v := cfg["publish_service"].(type) {
+	case nil, bool:
+		if v == true {
+			p, err := serviceDiscovery(app, cfg)
+			if err != nil {
+				return nil, err
+			}
+			published = p
+		}
+	default:
+		return nil, fmt.Errorf("httphost.publish_service: expected a boolean, got %T", v)
 	}
 	supplied := map[string]bool{}
 	for _, m := range o.Mounts {

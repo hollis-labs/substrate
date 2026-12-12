@@ -5,6 +5,11 @@ minor releases may break APIs.
 
 ## [Unreleased]
 
+### Added
+
+- `servicedoc` and opt-in service discovery: with `httphost.publish_service: true` the host serves `GET /.well-known/service.json` (name, audience, base and public URLs, scopes) and `GET /openapi.json` built from registered routes; `httphost.public_url`, `base_url`, `audience` and `scope_info` shape it. Off by default; a non-boolean value is refused. `module.JSONRoute` attaches request/response types to a route for the OpenAPI document.
+- `connections` module (early): owner-only `GET /api/connections` (configured targets) and `POST /api/connections/discover` (reads a service manifest over HTTPS, or HTTP on loopback; no redirects, 1 MiB cap). Target persistence only; enrollment and credential minting are not built yet.
+
 ### Removed
 
 - Archived and retired app-ade, app-chat, app-dashboard, substrate-frontend and sysop-ui.
