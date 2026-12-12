@@ -67,7 +67,7 @@ func (s targetStore) list(ctx context.Context) ([]target, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []target{}
 	for rows.Next() {
 		var t target

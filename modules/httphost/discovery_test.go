@@ -19,7 +19,7 @@ func TestServiceDiscoveryRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer run.Stop(context.Background())
+	defer func() { _ = run.Stop(context.Background()) }()
 	h, err := httphost.Handler(run.App, httphost.Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -37,7 +37,7 @@ func TestServiceDiscoveryRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	var spec struct {
 		Paths map[string]map[string]struct {
 			Scope     string `json:"x-scope"`
@@ -80,7 +80,7 @@ func TestServiceDiscoveryIsOptIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer run.Stop(context.Background())
+	defer func() { _ = run.Stop(context.Background()) }()
 	if _, err := httphost.Handler(run.App, httphost.Options{}); err == nil {
 		t.Fatal("accepted a non-boolean publish_service")
 	}

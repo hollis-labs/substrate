@@ -67,7 +67,7 @@ func TestOwnerSessionDiscoversService(t *testing.T) {
 		if r.URL.Path != "/pipeline/.well-known/service.json" || r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
 			t.Error("unexpected discovery path or credentials")
 		}
-		fmt.Fprint(w, `{"name":"Example","audience":"example","base_url":"https://example.test/pipeline","public_url":"https://example.test/pipeline","scopes":[{"id":"example.read","description":"Read","default":true}],"openapi":""}`)
+		_, _ = fmt.Fprint(w, `{"name":"Example","audience":"example","base_url":"https://example.test/pipeline","public_url":"https://example.test/pipeline","scopes":[{"id":"example.read","description":"Read","default":true}],"openapi":""}`)
 	}))
 	defer service.Close()
 	w := call("POST", "/api/connections/discover", fmt.Sprintf(`{"url":%q}`, service.URL+"/pipeline"), cookie)

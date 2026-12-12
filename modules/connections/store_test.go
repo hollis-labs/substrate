@@ -34,7 +34,7 @@ func TestTargetsSurviveRestartAndRejectStaleWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	db = open()
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	s, err = openTargets(ctx, db)
 	if err != nil {
 		t.Fatal(err)
