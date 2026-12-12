@@ -137,7 +137,7 @@ jobs:
           PY
           for t in $(echo "$TARGETS" | python3 -c 'import json,sys;print(" ".join(json.load(sys.stdin)))'); do
             os=${t%/*}; arch=${t#*/}; st=$(mktemp -d)
-            GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$ld" -o "$st/$BIN" "$PKG"
+            GOOS=$os GOARCH=$arch go build -buildvcs=true -trimpath -ldflags "$ld" -o "$st/$BIN" "$PKG"
             [ -n "$EXTRA" ] && cp -r $EXTRA "$st/"
             cp "$DIST/build-info.json" "$st/"
             tar -C "$st" -czf "$DIST/${APP}_${VERSION}_${os}_${arch}.tar.gz" .
