@@ -123,6 +123,8 @@ jobs:
           set -euo pipefail
           DIST="$GITHUB_WORKSPACE/dist"
           rm -rf "$DIST" && mkdir -p "$DIST"
+          # dist/ is build output inside the checkout; keep it out of git status so -buildvcs does not mark binaries vcs.modified
+          echo "/dist/" >> "$(git -C "$GITHUB_WORKSPACE" rev-parse --path-format=absolute --git-path info/exclude)"
           ld="-s -w"; [ -n "$LDVAR" ] && ld="$ld -X $LDVAR=$VERSION"
           [ -n "$LDX" ] && ld="$ld $LDX"
           python3 - "$DIST/build-info.json" "$APP" "$VERSION" "$TARGETS" "$MIGGLOB" "$GITHUB_SHA" "$(go env GOVERSION)" <<'PY'
