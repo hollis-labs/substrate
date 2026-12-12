@@ -18,7 +18,7 @@ import (
 
 const (
 	substrateApp        = "{{ .inputs.repo_name }}"
-	substrateConfigJSON = "{\"auth\":{\"mode\":\"enforce\"},\"httphost\":{\"addr\":\"127.0.0.1:{{ .inputs.http_port }}\"},\"logging\":{\"format\":\"text\",\"level\":\"info\"}}"
+	substrateConfigJSON = "{\"auth\":{\"mode\":\"enforce\"},\"httphost\":{\"addr\":\"127.0.0.1:{{ .inputs.http_port }}\",\"publish_service\":true},\"logging\":{\"format\":\"text\",\"level\":\"info\"}}"
 )
 
 // substrateModules is the start order.
@@ -66,7 +66,7 @@ import (
 const (
 	substrateApp        = "{{ .inputs.repo_name }}"
 {{- if eq .inputs.tool_kind "service" }}
-	substrateConfigJSON = "{\"httphost\":{\"addr\":\"127.0.0.1:{{ .inputs.http_port }}\"},\"logging\":{\"format\":\"text\",\"level\":\"info\"}}"
+	substrateConfigJSON = "{\"httphost\":{\"addr\":\"127.0.0.1:{{ .inputs.http_port }}\",\"publish_service\":true},\"logging\":{\"format\":\"text\",\"level\":\"info\"}}"
 {{- else }}
 	substrateConfigJSON = "{\"logging\":{\"format\":\"text\",\"level\":\"info\"}}"
 {{- end }}
