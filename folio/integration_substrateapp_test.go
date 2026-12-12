@@ -104,7 +104,7 @@ func TestSubstrateApp_RendersTree(t *testing.T) {
 		return nil
 	})
 	gomod := readText(t, filepath.Join(target, "go.mod"))
-	for _, s := range []string{"module github.com/hollis-labs/myapp\n", "\ngo 1.26.11\n", "github.com/hollis-labs/substrate v0.1.1-0.20261112164520-da9f59bb59b7"} {
+	for _, s := range []string{"module github.com/hollis-labs/myapp\n", "\ngo 1.26.12\n", "github.com/hollis-labs/substrate v0.1.1-0.20261112164520-da9f59bb59b7"} {
 		if !strings.Contains(gomod, s) {
 			t.Errorf("go.mod missing %q:\n%s", s, gomod)
 		}

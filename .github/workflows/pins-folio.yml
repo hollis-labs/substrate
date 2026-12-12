@@ -16,4 +16,5 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          cache: false   # self-hosted: the module cache persists on the builder
       - run: go run ./cmd/substrate pins check --npm --folio folio/platform-pins.yaml

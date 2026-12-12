@@ -27,6 +27,7 @@ jobs:
         with:
           go-version-file: conformance/connect-matrix/go.mod
           cache-dependency-path: conformance/connect-matrix/go.sum
+          cache: false   # self-hosted: the module cache persists on the builder
       - run: go vet ./...
       - name: mock issuer and target contract tests
         run: go test -race ./...

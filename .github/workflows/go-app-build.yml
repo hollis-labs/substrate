@@ -48,7 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
-        with: { go-version-file: "${{ inputs.working_directory }}/go.mod", cache: true, cache-dependency-path: "${{ inputs.working_directory }}/go.sum" }
+        with: { go-version-file: "${{ inputs.working_directory }}/go.mod", cache-dependency-path: "${{ inputs.working_directory }}/go.sum", cache: false }
       - if: ${{ inputs.node_version != '' }}
         uses: actions/setup-node@v4
         with: { node-version: "${{ inputs.node_version }}" }
