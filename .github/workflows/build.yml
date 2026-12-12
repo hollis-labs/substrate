@@ -27,6 +27,8 @@ jobs:
           set -eu
           v="$(git rev-parse --short=12 HEAD)"
           mkdir -p dist
+          # keep build output out of git status so -buildvcs does not mark binaries vcs.modified
+          echo "/dist/" >> "$(git rev-parse --path-format=absolute --git-path info/exclude)"
           for target in linux/amd64 darwin/arm64; do
             os="${target%/*}"; arch="${target#*/}"
             stage="$(mktemp -d)"
