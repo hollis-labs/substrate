@@ -31,7 +31,7 @@ app_libs:                 # libs an app may import that Substrate itself does no
   github.com/hollis-labs/libs/agent/core: v0.5.0   # context and tool selection (Tradecraft and standalone MCP gateway)
   github.com/hollis-labs/libs/agent/host: v0.1.1   # embedded agent host (legacy consumer compatibility; v0.1.1: stream keepalive)
   github.com/hollis-labs/libs/agent/agentdir: v0.7.0   # host runtime timeouts and caps
-  github.com/hollis-labs/libs/agent/chat: v0.4.0   # conversation wire: handler, runner port, conformance suite (Surface chat, Nanite chatrunner); v0.4.0: send-now steer, Notify, Compact
+  github.com/hollis-labs/libs/agent/chat: v0.4.1   # conversation wire: handler, runner port, conformance suite (Surface chat, Nanite chatrunner); v0.4.0: send-now steer, Notify, Compact; v0.4.1: a steered message is always shown in its run
   github.com/hollis-labs/libs/agent/acp: v0.1.0   # Agent Client Protocol bridge over agent/chat (nanite acp on stdio)
   github.com/hollis-labs/libs/agent/trace: v0.2.0   # per-turn trace record and run evidence recorder (Nanite traces, evals)
   github.com/hollis-labs/libs/agent/desk: v0.1.0   # front desk: intake planner, topic ledger, delivery editor (Nanite chatrunner)
