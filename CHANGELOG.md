@@ -33,6 +33,8 @@ minor releases may break APIs.
 
 ### Added
 
+- BOM `app_libs`: `agent/chat` v0.4.0 → v0.4.1 (patch: a steered message is always shown in its run; fixes a send-now race). Tether v2 and Seat Host already build on v0.4.1, so their pins now match the BOM. No code changes needed.
+
 - BOM `app_libs`: `agent/chat` v0.2.0 → v0.4.0 (additive: send-now `SteerAs` with the optional `chat.Steerer`, `Service.Notify`, `Service.Compact` with the optional `Compactor`; an empty `History` returns `[]`, not `null`) and new `agent/acp` v0.1.0 (Agent Client Protocol bridge, first used by `nanite acp`). An app that imports `agent/chat` moves it to v0.4.0 when it moves its Substrate pin (`substrate pins sync --app .`); no code changes needed.
 
 - `httphost.frame_ancestors` lets app config declare allowed embedding origins. The host adds an enforced CSP alongside app policies. The key accepts exact HTTP(S) origins with optional ports.
