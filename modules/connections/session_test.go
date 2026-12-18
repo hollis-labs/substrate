@@ -11,7 +11,7 @@ import (
 
 	"github.com/hollis-labs/substrate/boot"
 	_ "github.com/hollis-labs/substrate/modules/auth"
-	_ "github.com/hollis-labs/substrate/modules/connections"
+	"github.com/hollis-labs/substrate/modules/connections"
 	_ "github.com/hollis-labs/substrate/modules/database"
 	_ "github.com/hollis-labs/substrate/modules/health"
 	"github.com/hollis-labs/substrate/modules/httphost"
@@ -22,7 +22,7 @@ import (
 
 func TestOwnerSessionDiscoversService(t *testing.T) {
 	dir := t.TempDir()
-	cfg := fmt.Sprintf(`{"database":{"sqlite":{"path":%q}},"auth":{"mode":"enforce"},"identity":{"key_file":%q,"bcrypt_cost":4,"setup":"http"}}`, filepath.Join(dir, "db"), filepath.Join(dir, "identity.key"))
+	cfg := fmt.Sprintf(`{"httphost":{"publish_service":true},"database":{"sqlite":{"path":%q}},"auth":{"mode":"enforce"},"identity":{"key_file":%q,"bcrypt_cost":4,"setup":"http"}}`, filepath.Join(dir, "db"), filepath.Join(dir, "identity.key"))
 	run, err := boot.Start(t.Context(), "demo", []string{"health", "logging", "auth", "database", "httphost", "identity", "secrets", "connections"}, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -33,6 +33,17 @@ func TestOwnerSessionDiscoversService(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := identity.From(run.App).Middleware(host)
+	publisher := httptest.NewServer(handler)
+	defer publisher.Close()
+	manifest, err := connections.Discover(t.Context(), publisher.URL, nil)
+	if err != nil || manifest.Pairing == nil || !manifest.Pairing.ExpectedScopes {
+		t.Fatalf("identity discovery: %v %v", manifest, err)
+	}
+	for _, scope := range manifest.Scopes {
+		if scope.Description == "" {
+			t.Fatalf("missing scope description: %s", scope.ID)
+		}
+	}
 	call := func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")

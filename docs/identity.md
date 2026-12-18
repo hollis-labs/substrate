@@ -158,6 +158,29 @@ An app that needs to cut a running child short stops the process; revoking its k
 3. A configures `auth.mint_url: https://b/api/token`, `auth.mint_credential_file: <that file>`, `auth.mint_body: {audience: "b"}`. Every call A makes with `auth.HTTPClient` carries a fresh token.
 4. B verifies the token with its own guard (it signed it). To let a *third* app C accept tokens B issues, point C's `auth.jwks_url` at `https://b/api/identity/jwks`, with `auth.audience` set to C's name, and mint with `audience: "c"`.
 
+### Automatic connection setup
+
+For a named key on a private HTTPS mount, the consumer can send the key directly
+as a bearer. The alternative token exchange in step 3 is optional for this use.
+
+When `httphost.publish_service` is enabled, a consumer can first fetch
+`GET /.well-known/service.json` anonymously at the configured service mount.
+Check the expected audience and `pairing.expected_scopes` before submitting
+a code. Keep the configured origin and path prefix for all requests. Do not
+follow redirects or take a credential destination from the document.
+
+```json
+{"code":"pair_example","expected_scopes":["b.read"]}
+```
+
+Send this body to `POST /api/pair`. If present, the expected scopes must be a
+nonempty list matching the code's scopes exactly, in any order, without
+duplicates. A mismatch returns the normal invalid-code response and leaves
+the code unused. It cannot expand or narrow the permissions chosen by the
+provider. Existing callers can omit the field. After a timeout, check issuance
+at the provider before trying again. Keep the response key in private storage
+and probe an intended operation before exposing a connection to readers.
+
 Revoking (or rotating past its overlap) the key at B ends A's access to B on A's next request, including tokens B minted from it. Tokens B minted for a third app's audience end within the token lifetime.
 
 ## Keys and storage

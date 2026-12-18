@@ -48,6 +48,9 @@ func TestServiceDiscoveryRoundTrip(t *testing.T) {
 			}
 		}
 	}
+	if m.Pairing != nil {
+		t.Fatal("service without identity advertised pairing")
+	}
 	if err := json.NewDecoder(res.Body).Decode(&spec); err != nil {
 		t.Fatal(err)
 	}

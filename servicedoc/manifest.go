@@ -18,13 +18,20 @@ type Scope struct {
 	Default     bool   `json:"default"`
 }
 
+// Pairing advertises the one-time code exchange at POST /api/pair on
+// the configured mount. It never supplies a credential destination.
+type Pairing struct {
+	ExpectedScopes bool `json:"expected_scopes"`
+}
+
 type Manifest struct {
-	Name      string  `json:"name"`
-	Audience  string  `json:"audience"`
-	BaseURL   string  `json:"base_url"`
-	PublicURL string  `json:"public_url"`
-	Scopes    []Scope `json:"scopes"`
-	OpenAPI   string  `json:"openapi"`
+	Pairing   *Pairing `json:"pairing,omitempty"`
+	Name      string   `json:"name"`
+	Audience  string   `json:"audience"`
+	BaseURL   string   `json:"base_url"`
+	PublicURL string   `json:"public_url"`
+	Scopes    []Scope  `json:"scopes"`
+	OpenAPI   string   `json:"openapi"`
 }
 
 // ServiceURL accepts path-based gateways. Plain HTTP is for loopback development.

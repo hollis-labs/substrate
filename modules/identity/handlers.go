@@ -723,7 +723,8 @@ func (s *Service) createPairingCode(w http.ResponseWriter, r *http.Request) {
 // rate limited by address, since the caller has no identity yet.
 func (s *Service) pair(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Code string `json:"code"`
+		Code           string   `json:"code"`
+		ExpectedScopes []string `json:"expected_scopes"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -740,7 +741,7 @@ func (s *Service) pair(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusUnauthorized, "invalid_code", "the pairing code is not valid", nil)
 		return
 	}
-	cred, secret, err := s.db.redeemPairingCode(r.Context(), secretCode, now, func(p pairingCode) (Credential, string) {
+	cred, secret, err := s.db.redeemPairingCode(r.Context(), secretCode, in.ExpectedScopes, now, func(p pairingCode) (Credential, string) {
 		c := Credential{ID: newID("k_"), Name: p.Name, Scopes: p.Scopes, Audiences: p.Audiences, CreatedBy: p.CreatedBy, CreatedAt: now}
 		if p.KeyTTL > 0 {
 			c.ExpiresAt = now.Add(p.KeyTTL)
