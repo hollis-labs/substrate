@@ -116,7 +116,7 @@ func (a *app) owner() *http.Cookie {
 	if w.Code != 200 {
 		a.t.Fatalf("setup: %d %s", w.Code, w.Body)
 	}
-	c := w.cookie("demo_session")
+	c := w.cookie(a.svc.CookieName())
 	if c == nil {
 		a.t.Fatal("setup set no session cookie")
 	}

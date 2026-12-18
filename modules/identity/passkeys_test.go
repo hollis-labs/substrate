@@ -81,7 +81,7 @@ func TestPasskeyRegisterSignInAndPasskeyOnly(t *testing.T) {
 	}
 	w = signIn()
 	code(t, w, 200)
-	pk := w.cookie("demo_session")
+	pk := w.cookie(a.svc.CookieName())
 	if pk == nil {
 		t.Fatal("passkey sign-in set no cookie")
 	}
@@ -145,11 +145,11 @@ func TestPublicURLMakesCookiesSecureAndItsOriginAccepted(t *testing.T) {
 	a := start(t, "enforce", `, "public_url": "`+publicOrigin+`"`)
 	w := a.do("POST", "/api/setup", map[string]string{"username": "owner", "password": password}, header("Origin", publicOrigin))
 	code(t, w, 200)
-	if c := w.cookie("demo_session"); c == nil || !c.Secure {
+	if c := w.cookie(a.svc.CookieName()); c == nil || !c.Secure {
 		t.Fatalf("cookie %+v", c)
 	}
 	// Another origin still cannot write with the cookie.
-	code(t, a.do("PUT", "/api/identity/profile", map[string]string{"display_name": "x"}, cookie(w.cookie("demo_session")), header("Origin", "https://evil.example")), 403)
+	code(t, a.do("PUT", "/api/identity/profile", map[string]string{"display_name": "x"}, cookie(w.cookie(a.svc.CookieName())), header("Origin", "https://evil.example")), 403)
 }
 
 func TestTrustedProxiesSetSecureCookies(t *testing.T) {

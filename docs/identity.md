@@ -77,6 +77,19 @@ The app decides what `<app>.use` and `<app>.read` allow. The first user is the `
 
 A browser keeps a `HttpOnly`, `SameSite=Strict` cookie. Wrap the app's final handler in `identity.From(app).Middleware(handler)`: it turns the cookie into the bearer the guard verifies, and requires an `X-Requested-With` header and a same-origin `Origin` on cookie-authenticated writes. A cookie-authenticated connection upgrade (a WebSocket handshake, which is a `GET`) needs a same-origin `Origin` too (403 `bad_origin` without one). Five wrong passwords for a username and address lock further attempts for five minutes.
 
+### Several copies on one host
+
+Cookies ignore the port (RFC 6265 §8.5): two copies of one app on one host (`:8191` and `:8192`) would share one cookie and sign each other out. So the session cookie is named for the copy. `Service.CookieName()` reports it.
+
+| Config | Cookie name |
+|---|---|
+| `identity.cookie_name` set | exactly that (letters, digits, `_`, `-`, `.`; at most 64) |
+| `identity.public_url` set | `<app>_<8 hex>_session`, the hex the first 4 bytes of SHA-256 of the lower-cased `public_url` |
+| `httphost.addr` names a port other than 8080 | `<app>_<8 hex>_session`, of SHA-256 of `port:<port>` |
+| otherwise (no `httphost.addr`, port 8080, a unix socket) | `<app>_session`, as before |
+
+Why these: both are config the app reads at start, so the same config gives the same name on every restart, and they are exactly what differs between two copies a browser can reach on one host. The bind host is left out (`127.0.0.1:8191` and `0.0.0.0:8191` are the same copy to a browser), and the hash keeps the URL out of the cookie name. A port passed only in `httphost.ServeOptions.Addr`, and not in config, is not seen: put it in `httphost.addr` or set `cookie_name`. Changing `public_url`, the port or `cookie_name` renames the cookie: people sign in again; stored sessions and keys are untouched.
+
 Passwords are bcrypt, 12 to 72 bytes. Passkeys, signed approvals and other strict-mode proofs are not part of this module; they would be a later opt-in layer on the same users and sessions.
 
 ## Reading users from the app
@@ -325,4 +338,4 @@ The test `TestTwoIndependentAppsPairRotateRevokeImport` (`modules/identity/twoap
 
 ## Config
 
-See the package comment for the full list: `key_file`, `allow_new_signing_key` (default false), `issuer`, `audience`, `session_ttl` (720h), `token_ttl` (15m), `min_password` (12), `bcrypt_cost` (12), `secure_cookies` (`auto`), `setup` (`offline`; `http` for development), `trusted_proxy` (a local TLS proxy: one `X-Forwarded-Proto: https` from a loopback peer, package `forwarded`; a remote proxy needs `secure_cookies: always`), `allowed_origins`, `retired_key_ttl` (`70m`, also the minimum; a lower value refuses to start).
+See the package comment for the full list: `key_file`, `allow_new_signing_key` (default false), `issuer`, `audience`, `session_ttl` (720h), `token_ttl` (15m), `min_password` (12), `bcrypt_cost` (12), `secure_cookies` (`auto`), `setup` (`offline`; `http` for development), `trusted_proxy` (a local TLS proxy: one `X-Forwarded-Proto: https` from a loopback peer, package `forwarded`; a remote proxy needs `secure_cookies: always`), `allowed_origins`, `retired_key_ttl` (`70m`, also the minimum; a lower value refuses to start), `cookie_name` (default derived, see "Several copies on one host").
