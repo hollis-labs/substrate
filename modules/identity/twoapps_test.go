@@ -306,3 +306,28 @@ func TestTwoIndependentAppsPairRotateRevokeImport(t *testing.T) {
 	alpha.expect(alphaJWT, 200, "token from A's key")
 	beta.expect(alphaJWT, 401, "A's token at B (B does not trust A's issuer)")
 }
+
+func TestPairWithExpectedScopes(t *testing.T) {
+	p := startPeer(t, "sample")
+	var pc struct{ Code string }
+	p.mustJSON(p.asOwner("POST", "/api/identity/pairing-codes", map[string]any{"name": "viewer", "scopes": []string{"sample.read", "sample.write"}}, 201), &pc)
+	redeem := func(scopes []string) int {
+		status, _, _ := p.send("POST", "/api/pair", map[string]any{"code": pc.Code, "expected_scopes": scopes}, nil)
+		return status
+	}
+	if status := redeem(nil); status != 400 {
+		t.Fatalf("explicit null should be invalid: %d", status)
+	}
+	for _, scopes := range [][]string{{}, {"sample.read"}, {"sample.read", "sample.read"}, {"sample.read", "sample.write", "sample.admin"}} {
+		if status := redeem(scopes); status != 401 {
+			t.Fatalf("unexpected scopes %v: %d", scopes, status)
+		}
+	}
+	exact := []string{"sample.write", "sample.read"}
+	if status := redeem(exact); status != 201 {
+		t.Fatalf("matching code was lost: %d", status)
+	}
+	if status := redeem(exact); status != 401 {
+		t.Fatalf("code replay: %d", status)
+	}
+}

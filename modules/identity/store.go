@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -581,7 +582,7 @@ func (d db) createPairingCode(ctx context.Context, p pairingCode, secret string)
 
 // redeemPairingCode spends a code once and, in the same transaction, creates
 // the credential it grants.
-func (d db) redeemPairingCode(ctx context.Context, secret string, now time.Time, mint func(pairingCode) (Credential, string)) (Credential, string, error) {
+func (d db) redeemPairingCode(ctx context.Context, secret string, expected []string, now time.Time, mint func(pairingCode) (Credential, string)) (Credential, string, error) {
 	var out Credential
 	var key string
 	err := d.st.WriteTx(ctx, func(ctx context.Context, tx store.Tx) error {
@@ -600,6 +601,16 @@ func (d db) redeemPairingCode(ctx context.Context, secret string, now time.Time,
 			return ErrNotFound
 		}
 		p.Scopes, p.Audiences, p.KeyTTL = fields(scopes), fields(aud), time.Duration(ttl)*time.Second
+		// A consumer can decline an unexpected key without consuming its
+		// one-time code. Never use the requested scopes as a source of grants.
+		if expected != nil {
+			got, want := slices.Clone(p.Scopes), slices.Clone(expected)
+			slices.Sort(got)
+			slices.Sort(want)
+			if len(want) == 0 || !slices.Equal(got, want) || len(slices.Compact(want)) != len(expected) {
+				return ErrNotFound
+			}
+		}
 		res, err := tx.ExecContext(ctx, d.q(`UPDATE identity_pairing_codes SET used_at = ? WHERE id = ? AND used_at = 0`), now.Unix(), p.ID)
 		if err != nil {
 			return err

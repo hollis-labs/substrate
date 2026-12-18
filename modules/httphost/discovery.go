@@ -27,9 +27,14 @@ func serviceDiscovery(app *module.App, cfg map[string]any) ([]Mount, error) {
 			}
 		}
 	}
+	_, identity := app.Value("identity.service")
+	var pairing *servicedoc.Pairing
 	scopes := map[string]servicedoc.Scope{}
 	paths := map[string]map[string]any{}
 	for _, route := range module.Routes(app) {
+		if identity && route.Public && route.Pattern() == "POST /api/pair" {
+			pairing = &servicedoc.Pairing{ExpectedScopes: true}
+		}
 		if route.Scope != "" {
 			scopes[route.Scope] = servicedoc.Scope{ID: route.Scope}
 		}
@@ -102,6 +107,9 @@ func serviceDiscovery(app *module.App, cfg map[string]any) ([]Mount, error) {
 	}
 	ordered := make([]servicedoc.Scope, 0, len(scopes))
 	for _, s := range scopes {
+		if strings.TrimSpace(s.Description) == "" {
+			s.Description = s.ID
+		}
 		ordered = append(ordered, s)
 	}
 	sort.Slice(ordered, func(i, j int) bool { return ordered[i].ID < ordered[j].ID })
@@ -131,7 +139,7 @@ func serviceDiscovery(app *module.App, cfg map[string]any) ([]Mount, error) {
 				apiBase = address
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(servicedoc.Manifest{Name: app.Name, Audience: audience, BaseURL: apiBase, PublicURL: address, Scopes: ordered, OpenAPI: strings.TrimRight(address, "/") + "/openapi.json"})
+			_ = json.NewEncoder(w).Encode(servicedoc.Manifest{Pairing: pairing, Name: app.Name, Audience: audience, BaseURL: apiBase, PublicURL: address, Scopes: ordered, OpenAPI: strings.TrimRight(address, "/") + "/openapi.json"})
 		})},
 		{Pattern: "GET /openapi.json", Open: true, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "application/json")

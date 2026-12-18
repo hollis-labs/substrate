@@ -416,7 +416,15 @@ name supplies the audience unless `httphost.audience` is configured.
 Each registered route contributes its resolved scope. Under
 `httphost.scope_info`, key entries by scope ID and give each a `description`
 and a boolean `default`. Only explicitly selected defaults are requested.
-Existing hand-served mount points take precedence during migration.
+An omitted or blank description falls back to the scope ID. This leaves the
+default selection unchanged. Existing hand-served mount points take precedence
+during migration.
+
+With the identity module and its public `POST /api/pair` route, the document
+also includes `"pairing":{"expected_scopes":true}`. This tells a backend it
+can require an exact scope match before spending a one-time code. See
+[app pairing](identity.md#app-a-calls-app-b). Publication does not enable
+pairing or grant a key by itself. A service without that route omits the field.
 
 Wrap handlers in `module.JSONRoute(handler, requestExample, responseExample)`
 when registering routes to publish their JSON types. Pass nil for no body.
