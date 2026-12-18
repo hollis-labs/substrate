@@ -72,7 +72,7 @@ func readPassword(c *cobra.Command) (string, error) {
 // key file and the secrets directory are the server's.
 func (s *Service) cliCommand() *cobra.Command {
 	root := &cobra.Command{Use: "identity", Short: "Offline identity bootstrap (owner and API keys, no server)"}
-	root.AddCommand(s.setupCmd(), s.setupLinkCmd(), s.recoverCmd(), s.keyCmd())
+	root.AddCommand(s.setupCmd(), s.setupLinkCmd(), s.recoverCmd(), s.keyCmd(), s.importKeysCmd())
 	return root
 }
 
@@ -170,4 +170,43 @@ func (s *Service) keyCmd() *cobra.Command {
 	create.Flags().BoolVar(&toStdout, "stdout", false, "write the key to stdout, and nothing else")
 	group.AddCommand(create)
 	return group
+}
+
+// importKeysCmd imports a libs static API-key file (Cerberus Outpost's credentials file)
+// under the same hashes: see ImportHashedKeys. The file holds hashes only; nothing secret is
+// read or printed.
+func (s *Service) importKeysCmd() *cobra.Command {
+	var file string
+	var scopes []string
+	cmd := &cobra.Command{
+		Use:   "import-keys",
+		Short: "Import hashed API keys from an Outpost credentials file (no server, no reissue)",
+		Long: "Reads a JSON array of libs auth.APIKey ({Hash, ID, Display, Scopes, ExpiresAt}; an Outpost credentials file)\n" +
+			"and stores each as an API key with the same hash, recorded as created by " + LocalOperator + ". The holder of\n" +
+			"an imported token T sends it as \"key_\"+T. The key id is the file's ID; its name is Display, else ID. --scopes\n" +
+			"replaces every key's scopes. An id that already exists is skipped, so running it again changes nothing.\n" +
+			"The file is only read. To undo, revoke the imported ids. Needs an owner: run setup first.",
+		Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			if strings.TrimSpace(file) == "" {
+				return errors.New("--file is required")
+			}
+			keys, err := readAPIKeyFile(file)
+			if err != nil {
+				return err
+			}
+			res, err := s.ImportHashedKeys(c.Context(), keys, LocalOperator, scopes)
+			out := c.OutOrStdout()
+			for _, k := range res.Imported {
+				_, _ = fmt.Fprintf(out, "imported %s (%s) scopes=%s\n", k.ID, k.Name, strings.Join(k.Scopes, ","))
+			}
+			for _, id := range res.Skipped {
+				_, _ = fmt.Fprintf(out, "skipped %s (already exists)\n", id)
+			}
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&file, "file", "", "the Outpost credentials JSON file (required; only read)")
+	cmd.Flags().StringSliceVar(&scopes, "scopes", nil, "scopes to give every imported key instead of the file's; comma-separate or repeat")
+	return cmd
 }

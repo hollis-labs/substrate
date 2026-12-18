@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/hollis-labs/libs/core/store"
+	libauth "github.com/hollis-labs/libs/security/auth"
 	"github.com/hollis-labs/substrate/apierr"
 )
 
@@ -74,7 +75,7 @@ func (s *Service) CreateInvite(ctx context.Context, in InviteInput) (Invite, str
 	inv := Invite{ID: newID("inv_"), Role: in.Role, Label: label, CreatedBy: in.CreatedBy, CreatedAt: now, ExpiresAt: now.Add(ttl)}
 	secret := randomString(24)
 	_, err := s.db.st.ExecContext(ctx, s.db.q(`INSERT INTO identity_invites (id, code_hash, space_id, role, label, created_by, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?)`),
-		inv.ID, hashToken(secret), DefaultSpace, inv.Role, inv.Label, inv.CreatedBy, now.Unix(), inv.ExpiresAt.Unix())
+		inv.ID, libauth.HashKey(secret), DefaultSpace, inv.Role, inv.Label, inv.CreatedBy, now.Unix(), inv.ExpiresAt.Unix())
 	if err != nil {
 		return Invite{}, "", err
 	}
@@ -123,7 +124,7 @@ func (s *Service) inviteByCode(ctx context.Context, code string) (Invite, error)
 	}
 	var in Invite
 	var created, exp, used, revoked int64
-	err := s.db.st.QueryRowContext(ctx, s.db.q(`SELECT id, role, label, created_at, expires_at, used_at, revoked_at FROM identity_invites WHERE code_hash = ?`), hashToken(secret)).
+	err := s.db.st.QueryRowContext(ctx, s.db.q(`SELECT id, role, label, created_at, expires_at, used_at, revoked_at FROM identity_invites WHERE code_hash = ?`), libauth.HashKey(secret)).
 		Scan(&in.ID, &in.Role, &in.Label, &created, &exp, &used, &revoked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Invite{}, ErrInvite

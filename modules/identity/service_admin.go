@@ -105,16 +105,17 @@ func (s *Service) CreateKey(ctx context.Context, in KeyInput) (string, Credentia
 // that presents the key is refused with no cache to wait out. Revoking an
 // already revoked key is not an error (nil), so a caller that revokes when a
 // child stops and again when its key is renewed need not track which came first.
-// An id that never existed is ErrNotFound. Ending the key does not end what it
-// already produced: an EdDSA token minted from it by POST /api/token keeps
-// verifying until its own expiry (15 minutes by default, at most an hour), and a
+// An id that never existed is ErrNotFound. An EdDSA token this app minted from the
+// key by POST /api/token is refused here from the next request too (Verify looks the
+// key up), but a token minted for another app's audience is verified there and keeps
+// working until its own expiry (15 minutes by default, at most an hour), and a
 // running mcp.ServeStdio process verified its token file once at start and keeps
 // serving under that principal until it exits.
 func (s *Service) RevokeKey(ctx context.Context, id string) error {
 	if strings.TrimSpace(id) == "" {
 		return ErrNotFound
 	}
-	c, changed, err := s.db.revokeCredential(ctx, id, time.Now())
+	c, changed, err := s.db.revokeCredential(ctx, id, s.now())
 	if err == nil && changed {
 		s.emitKey(KeyRevoked, c, actor(ctx))
 	}
