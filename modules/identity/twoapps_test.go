@@ -315,8 +315,13 @@ func TestPairWithExpectedScopes(t *testing.T) {
 		status, _, _ := p.send("POST", "/api/pair", map[string]any{"code": pc.Code, "expected_scopes": scopes}, nil)
 		return status
 	}
-	if status := redeem([]string{"sample.read"}); status != 401 {
-		t.Fatalf("unexpected scope accepted: %d", status)
+	if status := redeem(nil); status != 400 {
+		t.Fatalf("explicit null should be invalid: %d", status)
+	}
+	for _, scopes := range [][]string{{}, {"sample.read"}, {"sample.read", "sample.read"}, {"sample.read", "sample.write", "sample.admin"}} {
+		if status := redeem(scopes); status != 401 {
+			t.Fatalf("unexpected scopes %v: %d", scopes, status)
+		}
 	}
 	exact := []string{"sample.write", "sample.read"}
 	if status := redeem(exact); status != 201 {

@@ -723,10 +723,17 @@ func (s *Service) createPairingCode(w http.ResponseWriter, r *http.Request) {
 // rate limited by address, since the caller has no identity yet.
 func (s *Service) pair(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Code           string   `json:"code"`
-		ExpectedScopes []string `json:"expected_scopes"`
+		Code           string          `json:"code"`
+		ExpectedScopes json.RawMessage `json:"expected_scopes"`
 	}
 	if !decode(w, r, &in) {
+		return
+	}
+	// Only omission opts into legacy code-only pairing. An explicit null
+	// would otherwise decode into the same nil slice.
+	var expected []string
+	if in.ExpectedScopes != nil && (json.Unmarshal(in.ExpectedScopes, &expected) != nil || expected == nil) {
+		apierr.Write(w, http.StatusBadRequest, "invalid_request", "expected_scopes must be an array of strings", nil)
 		return
 	}
 	key := "pair|" + clientAddr(r)
@@ -741,7 +748,7 @@ func (s *Service) pair(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusUnauthorized, "invalid_code", "the pairing code is not valid", nil)
 		return
 	}
-	cred, secret, err := s.db.redeemPairingCode(r.Context(), secretCode, in.ExpectedScopes, now, func(p pairingCode) (Credential, string) {
+	cred, secret, err := s.db.redeemPairingCode(r.Context(), secretCode, expected, now, func(p pairingCode) (Credential, string) {
 		c := Credential{ID: newID("k_"), Name: p.Name, Scopes: p.Scopes, Audiences: p.Audiences, CreatedBy: p.CreatedBy, CreatedAt: now}
 		if p.KeyTTL > 0 {
 			c.ExpiresAt = now.Add(p.KeyTTL)

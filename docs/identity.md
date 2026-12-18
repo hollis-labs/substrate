@@ -176,8 +176,9 @@ follow redirects or take a credential destination from the document.
 Send this body to `POST /api/pair`. If present, the expected scopes must be a
 nonempty list matching the code's scopes exactly, in any order, without
 duplicates. A mismatch returns the normal invalid-code response and leaves
-the code unused. It cannot expand or narrow the permissions chosen by the
-provider. Existing callers can omit the field. After a timeout, check issuance
+the code unused. The consumer cannot expand or narrow the permissions chosen
+by the provider. Existing callers can omit the field. An explicit `null`
+returns HTTP 400 and leaves the code unused. After a timeout, check issuance
 at the provider before trying again. Keep the response key in private storage
 and probe an intended operation before exposing a connection to readers.
 
