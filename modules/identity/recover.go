@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/hollis-labs/libs/core/store"
+	libauth "github.com/hollis-labs/libs/security/auth"
 	"github.com/hollis-labs/substrate/apierr"
 )
 
@@ -56,7 +57,7 @@ func (s *Service) RecoveryLink(ctx context.Context, username string, ttl time.Du
 	now := s.now()
 	exp := now.Add(ttl)
 	if _, err := s.db.st.ExecContext(ctx, s.db.q(`INSERT INTO identity_recovery_links (id, token_hash, user_id, created_at, expires_at) VALUES (?,?,?,?,?)`),
-		newID("rec_"), hashToken(secret), u.ID, now.Unix(), exp.Unix()); err != nil {
+		newID("rec_"), libauth.HashKey(secret), u.ID, now.Unix(), exp.Unix()); err != nil {
 		return "", time.Time{}, User{}, err
 	}
 	slog.Warn("identity: recovery link minted", "user", u.Username, "expires", exp.UTC().Format(time.RFC3339))
@@ -76,7 +77,7 @@ func (s *Service) recoveryUser(ctx context.Context, token string) (User, error) 
 	}
 	var userID string
 	var exp, used int64
-	err := s.db.st.QueryRowContext(ctx, s.db.q(`SELECT user_id, expires_at, used_at FROM identity_recovery_links WHERE token_hash = ?`), hashToken(secret)).Scan(&userID, &exp, &used)
+	err := s.db.st.QueryRowContext(ctx, s.db.q(`SELECT user_id, expires_at, used_at FROM identity_recovery_links WHERE token_hash = ?`), libauth.HashKey(secret)).Scan(&userID, &exp, &used)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && (used != 0 || s.now().Unix() >= exp)) {
 		return User{}, ErrRecoveryToken
 	}
@@ -101,7 +102,7 @@ func (d db) recover(ctx context.Context, token, userID string, ch recoverChanges
 	secret := strings.TrimPrefix(strings.TrimSpace(token), recoverPrefix)
 	return d.st.WriteTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		res, err := tx.ExecContext(ctx, d.q(`UPDATE identity_recovery_links SET used_at = ? WHERE token_hash = ? AND user_id = ? AND used_at = 0 AND expires_at > ?`),
-			now.Unix(), hashToken(secret), userID, now.Unix())
+			now.Unix(), libauth.HashKey(secret), userID, now.Unix())
 		if err != nil {
 			return err
 		}

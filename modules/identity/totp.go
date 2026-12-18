@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/hollis-labs/libs/core/store"
+	libauth "github.com/hollis-labs/libs/security/auth"
 	"github.com/hollis-labs/substrate/apierr"
 	"rsc.io/qr"
 )
@@ -191,7 +192,7 @@ func (d db) useRecoveryCode(ctx context.Context, userID, code string, now time.T
 	if len(c) != 16 {
 		return false
 	}
-	res, err := d.st.ExecContext(ctx, d.q(`UPDATE identity_recovery_codes SET used_at = ? WHERE user_id = ? AND code_hash = ? AND used_at = 0`), now.Unix(), userID, hashToken(c))
+	res, err := d.st.ExecContext(ctx, d.q(`UPDATE identity_recovery_codes SET used_at = ? WHERE user_id = ? AND code_hash = ? AND used_at = 0`), now.Unix(), userID, libauth.HashKey(c))
 	if err != nil {
 		return false
 	}
@@ -205,7 +206,7 @@ func (d db) replaceRecoveryCodes(ctx context.Context, tx store.Tx, userID string
 	}
 	for _, c := range codes {
 		if _, err := tx.ExecContext(ctx, d.q(`INSERT INTO identity_recovery_codes (id, user_id, code_hash, created_at) VALUES (?,?,?,?)`),
-			newID("rc_"), userID, hashToken(normalRecoveryCode(c)), now.Unix()); err != nil {
+			newID("rc_"), userID, libauth.HashKey(normalRecoveryCode(c)), now.Unix()); err != nil {
 			return err
 		}
 	}

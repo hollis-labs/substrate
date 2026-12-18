@@ -183,7 +183,8 @@ func TestUnversionedDatabaseUpgrades(t *testing.T) {
 	st := database.From(a.running.App)
 	for _, q := range []string{`DROP TABLE identity_schema`, `DROP TABLE identity_memberships`, `DROP TABLE identity_spaces`, `DROP TABLE identity_setup_tokens`,
 		`DROP TABLE identity_passkeys`, `DROP TABLE identity_webauthn_challenges`, `DROP TABLE identity_invites`,
-		`ALTER TABLE identity_users DROP COLUMN passkey_only`, `ALTER TABLE identity_sessions DROP COLUMN method`} {
+		`ALTER TABLE identity_users DROP COLUMN passkey_only`, `ALTER TABLE identity_sessions DROP COLUMN method`,
+		`ALTER TABLE identity_credentials DROP COLUMN replaces`, `ALTER TABLE identity_credentials DROP COLUMN replaced_by`} {
 		if _, err := st.ExecContext(context.Background(), q); err != nil {
 			t.Fatal(err)
 		}

@@ -16,7 +16,8 @@ type KeyEvent struct {
 	Action string     `json:"action"` // KeyCreated or KeyRevoked
 	Key    Credential `json:"key"`
 	// By is who did it: the principal that called the route ("user:<id>", "key:<id>"), or
-	// the key's CreatedBy for an in-process CreateKey, or "" when unknown (in-process revoke).
+	// the key's CreatedBy for an in-process CreateKey, or "" when unknown (in-process revoke,
+	// or a rotated key whose overlap ended).
 	By string    `json:"by,omitempty"`
 	At time.Time `json:"at"`
 }
@@ -33,8 +34,10 @@ type keyWatchers struct {
 	fns  map[int]func(KeyEvent)
 }
 
-// WatchKeys calls fn after each API key is made (by any route, CreateKey or a redeemed pairing
-// code) and after each key is revoked (only when it was live: revoking twice reports once). fn
+// WatchKeys calls fn after each API key is made (by any route, CreateKey, RotateKey,
+// ImportHashedKeys or a redeemed pairing code) and after each key is revoked (only when it was
+// live: revoking twice reports once; a rotated key is reported revoked by the hourly sweep
+// after its overlap ends, when it was not revoked before). fn
 // runs on the caller's goroutine after the change is stored; it must not block.
 func (s *Service) WatchKeys(fn func(KeyEvent)) (stop func()) {
 	w := &s.keyWatch

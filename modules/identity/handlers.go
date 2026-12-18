@@ -41,6 +41,7 @@ func (s *Service) handlers() map[string]http.Handler {
 		"GET /api/identity/keys":                h(s.listKeys),
 		"POST /api/identity/keys":               h(s.createKey),
 		"DELETE /api/identity/keys/":            h(s.revokeKey),
+		"POST /api/identity/keys/{id}/rotate":   h(s.rotateKeyHandler),
 		"POST /api/identity/pairing-codes":      h(s.createPairingCode),
 		"POST /api/identity/signing-key/rotate": h(s.rotateSigningKey),
 		"GET /api/identity/signing-key":         h(s.signingKeyState),

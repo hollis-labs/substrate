@@ -17,6 +17,7 @@ import (
 //	GET    /api/identity/me/keys       {keys}: the caller's keys, not revoked
 //	POST   /api/identity/me/keys       {name, scopes, ttl_hours} -> {key, credential} (the secret once)
 //	DELETE /api/identity/me/keys/{id}  revoke one of the caller's keys
+//	POST   /api/identity/me/keys/{id}/rotate  {overlap_minutes} -> {key, credential, replaced} (keyrotate.go)
 //
 // They take a signed-in session, never a key or a token: a key cannot make more keys. A key a
 // person made works only while they do (not disabled) and with no more than they hold now (a
@@ -51,9 +52,10 @@ func (s *Service) myKeys(ctx context.Context, principal string) ([]Credential, e
 
 func (s *Service) myKeysRoutes(h func(http.HandlerFunc) http.Handler) map[string]http.Handler {
 	return map[string]http.Handler{
-		"GET /api/identity/me/keys":     h(s.myKeysList),
-		"POST /api/identity/me/keys":    h(s.myKeysCreate),
-		"DELETE /api/identity/me/keys/": h(s.myKeysRevoke),
+		"GET /api/identity/me/keys":              h(s.myKeysList),
+		"POST /api/identity/me/keys":             h(s.myKeysCreate),
+		"DELETE /api/identity/me/keys/":          h(s.myKeysRevoke),
+		"POST /api/identity/me/keys/{id}/rotate": h(s.myKeysRotate),
 	}
 }
 

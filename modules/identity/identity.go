@@ -10,7 +10,10 @@
 //	          roles grant scopes, see roles.go), password sign-in and sign-out,
 //	          password change, profile, session list and revoke. Browsers keep a
 //	          session cookie; Middleware turns it into the bearer the guard reads.
-//	machines  API keys with scopes and audiences, pairing codes another app
+//	machines  API keys with scopes and audiences (rotated with an overlap, see
+//	          keyrotate.go, or imported under their existing hashes from a libs
+//	          static-key file such as Cerberus Outpost's, see keyimport.go),
+//	          pairing codes another app
 //	          redeems for a key, and POST /api/token, which trades a key or a
 //	          session for a short-lived EdDSA JWT. That endpoint has Tether's
 //	          mint shape, so a client configures auth.mint_url at it.
@@ -314,7 +317,7 @@ func parseConfig(app *module.App) (config, error) {
 
 // Verify implements libauth.Verifier for sessions, API keys and local tokens.
 func (s *Service) Verify(ctx context.Context, token string) (libauth.Principal, error) {
-	now := time.Now()
+	now := s.now()
 	switch {
 	case strings.HasPrefix(token, sessionPrefix):
 		sess, u, err := s.db.sessionByToken(ctx, strings.TrimPrefix(token, sessionPrefix), now)
@@ -350,7 +353,26 @@ func (s *Service) Verify(ctx context.Context, token string) (libauth.Principal, 
 		return libauth.Principal{Verified: true, ID: "key:" + c.ID, Kind: "service", Display: c.Name,
 			Scopes: scopes, Audience: s.cfg.audience, TokenID: c.ID, ExpiresAt: c.ExpiresAt, Parent: parent}, nil
 	}
-	return s.current().jwt.Verify(ctx, token)
+	p, err := s.current().jwt.Verify(ctx, token)
+	if err != nil {
+		return p, err
+	}
+	// A token this app minted from one of its API keys (POST /api/token with the key: sub
+	// "key:<id>") lives no longer than the key: once the key is revoked or past its expiry
+	// (for a rotated key, the end of its overlap) the token is refused too, before its own
+	// exp. One primary-key lookup. A "key:" subject with no row here came from another
+	// issuer's principal and is left alone; so is every token this verifier does not accept
+	// (other issuers are verified by the auth module, not here).
+	if id, ok := strings.CutPrefix(p.ID, "key:"); ok {
+		found, live, err := s.db.keyLive(ctx, id, now)
+		if err != nil {
+			return libauth.Principal{}, libauth.ErrUnavailable
+		}
+		if found && !live {
+			return libauth.Principal{}, libauth.ErrInvalidToken
+		}
+	}
+	return p, nil
 }
 
 const (
@@ -372,6 +394,9 @@ func (s *Service) sweep(ctx context.Context) {
 		case <-t.C:
 			if err := s.prune(); err != nil {
 				slog.Warn("identity: pruning retired signing keys", "error", err)
+			}
+			if err := s.retireRotatedKeys(ctx); err != nil {
+				slog.Warn("identity: retiring rotated API keys", "error", err)
 			}
 			cutoff := time.Now().Add(-24 * time.Hour).Unix()
 			_, _ = s.db.st.ExecContext(ctx, s.db.q(`DELETE FROM identity_sessions WHERE expires_at < ? OR (revoked_at <> 0 AND revoked_at < ?)`), cutoff, cutoff)

@@ -95,7 +95,8 @@ An unknown id returns `identity.ErrNotFound`. A disabled account is returned wit
 A tool or another app holds an **API key** or a **short-lived token**.
 
 - An administrator creates a key: `POST /api/identity/keys` `{name, scopes, audiences?, ttl_hours?}`. The key (`key_…`) is shown once; only its hash is stored. `GET /api/identity/keys` lists, `DELETE /api/identity/keys/{id}` revokes. A key authenticates directly as a bearer.
-- **Revoking and expiry.** `DELETE /api/identity/keys/{id}` calls `identity.From(app).RevokeKey(ctx, id)`, the one path (an app that mints a key per child with `Service.CreateKey` calls it directly when the child stops or the key is renewed; it needs no HTTP request). It is idempotent: revoking a key that is already revoked is nil in Go and 204 over HTTP, and an id that never existed is `identity.ErrNotFound` (404). Credentials are read from the database on every verification, so a revoked key is refused by the very next request (bearer on HTTP) and the very next `mcp.ServeStdio` start (token file) with nothing to wait out. An **expired** key (`ExpiresAt` set by `ttl_hours` or `KeyInput.TTL`) is refused the same way: the expiry is compared on each verification, so it needs no sweep. The module's hourly sweep never touches API keys; an expired key stays stored (and listed) until an administrator revokes it. What a revoke does and does not end is set out under "What a revoke ends" below.
+- **Revoking and expiry.** `DELETE /api/identity/keys/{id}` calls `identity.From(app).RevokeKey(ctx, id)`, the one path (an app that mints a key per child with `Service.CreateKey` calls it directly when the child stops or the key is renewed; it needs no HTTP request). It is idempotent: revoking a key that is already revoked is nil in Go and 204 over HTTP, and an id that never existed is `identity.ErrNotFound` (404). Credentials are read from the database on every verification, so a revoked key is refused by the very next request (bearer on HTTP) and the very next `mcp.ServeStdio` start (token file) with nothing to wait out. An **expired** key (`ExpiresAt` set by `ttl_hours` or `KeyInput.TTL`) is refused the same way: the expiry is compared on each verification, so it needs no sweep. The module's hourly sweep leaves expired keys alone (it only marks rotated keys revoked once their overlap has ended); an expired key stays stored (and listed) until an administrator revokes it. What a revoke does and does not end is set out under "What a revoke ends" below.
+- **Rotating.** `POST /api/identity/keys/{id}/rotate` `{overlap_minutes}` (or `Service.RotateKey(ctx, id, overlap)`) mints a successor with the same name, scopes, audiences and `created_by` (and the same lifetime, counted from now, when the old key had one) and returns it once: 201 `{key, credential, replaced}`. The successor's `replaces` names the old key; the old key's `replaced_by` names the successor. The old key keeps verifying until now + `overlap_minutes` (or its own earlier expiry), then fails verification at once, and so do tokens minted from it. `overlap_minutes: 0` (or no body) leaves the old key valid until it is revoked. A key can be rotated once (rotate the successor next); an unknown id is 404, and a revoked, expired or already rotated key is 409 `key_not_live`. `KeyCreated` is reported for the successor; when the overlap ends, the hourly sweep marks the old key revoked and reports `KeyRevoked` for it (by `""`), so the event can trail the cut-off by up to an hour. An explicit revoke reports it at once, as always.
 - `POST /api/token` trades any credential the caller holds (a session, a key, a token) for an EdDSA JWT: `{scopes?, audience?, ttl_seconds?}` returns `{token, expires_at, ttl_seconds, scopes, audience}`. Scopes can only narrow. A token for another **audience** is allowed only if the key lists that audience (or the caller is an administrator). Tokens last 15 minutes by default and at most an hour.
 - The reply has the shape Tether's mint endpoint has, so a client app configures it as its own token source: `auth.mint_url: https://issuer/api/token`, `auth.mint_credential_file: <file holding the key>`, and `auth.mint_body: {audience: "the-callee"}`. The auth module refreshes the token and attaches it to outbound calls (`auth.HTTPClient`).
 
@@ -108,6 +109,8 @@ signed-in browser session; a key can't make keys.
 - `POST /api/identity/me/keys` `{name, scopes, ttl_hours}` makes one, with scopes the caller holds. `ttl_hours`
   is at most 366 days, and 0 means no expiry. The secret is returned once.
 - `DELETE /api/identity/me/keys/{id}` revokes one of the caller's own keys.
+- `POST /api/identity/me/keys/{id}/rotate` `{overlap_minutes}` rotates one of the caller's own keys, as above. A key that
+  is not the caller's is 404.
 
 Administrators see and revoke everyone's keys on `GET`/`DELETE /api/identity/keys`, where `created_by` names the
 maker.
@@ -125,11 +128,12 @@ A revoke takes effect at once for what is looked up in the database, and not at 
 Ends immediately:
 
 - Key lookups over HTTP: the key is refused on the very next request.
+- Tokens this app minted from the key, presented to this app. `Service.Verify` looks the key up (one primary-key read) for every token it signed whose subject is `key:<id>`, and refuses the token once the key is revoked or past its expiry (for a rotated key, the end of its overlap). Token lifetimes are unchanged; a token simply cannot outlive its key here. A `key:` subject with no key row here (a principal from another issuer that traded its token at `/api/token`) is left alone.
 - New stdio processes: a `mcp.ServeStdio` start with that key's token file is refused.
 
 Does not end:
 
-- Tokens already minted from the key. An EdDSA token keeps verifying until its own `exp`: `token_ttl` (15 minutes by default, at most 1 hour).
+- Tokens minted from the key for **another app's audience**. That app verifies them from this app's JWKS and cannot see the key, so they keep verifying there until their own `exp`: `token_ttl` (15 minutes by default, at most 1 hour).
 - Stdio processes already running. `mcp.ServeStdio` verifies its token once at start and keeps serving under that principal until it exits.
 
 An app that needs to cut a running child short stops the process; revoking its key is not enough. For a child that must stop with its key, revoke the key and stop the child.
@@ -141,7 +145,7 @@ An app that needs to cut a running child short stops the process; revoking its k
 3. A configures `auth.mint_url: https://b/api/token`, `auth.mint_credential_file: <that file>`, `auth.mint_body: {audience: "b"}`. Every call A makes with `auth.HTTPClient` carries a fresh token.
 4. B verifies the token with its own guard (it signed it). To let a *third* app C accept tokens B issues, point C's `auth.jwks_url` at `https://b/api/identity/jwks`, with `auth.audience` set to C's name, and mint with `audience: "c"`.
 
-Revoking the key at B ends A's access within the token lifetime.
+Revoking (or rotating past its overlap) the key at B ends A's access to B on A's next request, including tokens B minted from it. Tokens B minted for a third app's audience end within the token lifetime.
 
 ## Keys and storage
 
@@ -265,6 +269,7 @@ printf '%s\n' "$OWNER_PASSWORD" | <app> identity setup --username owner --displa
 - `identity setup` makes the first owner (scope `*`) with the same validation and the same atomic check as `POST /api/setup`, so it refuses when any user exists ("setup is already done", exit 1, nothing changed). After it, `GET /api/setup` answers `setup_required: false` and `POST /api/setup` is refused. No session is created.
 - The password is never an argument or an environment variable. With no terminal on stdin the first line of stdin is the password; with one, it is prompted twice. Nothing the commands print includes it (also on errors).
 - `identity key create` needs an owner (run setup first). Any scope may be granted, including `*`; the key is recorded as created by `local:operator` and shows in `GET /api/identity/keys`. Exactly one of `--out PATH` (the file is claimed with `O_EXCL` at mode 0600 before the key exists, so a taken path costs nothing; stdout then carries only the credential id) or `--stdout` (the key and a newline, the only output; notes go to stderr, never the key). `--ttl` is optional (default: no expiry), `--audience` and `--scope` repeat.
+- `identity import-keys --file <credentials.json> [--scopes a,b]` imports hashed keys from a libs static API-key file (Cerberus Outpost's credentials file) without reissuing them; see "Outpost parity and migration" below.
 - Scripting: no prompt when stdin is not a terminal; any failure is a non-zero exit and a one-line message on stderr. A repeat `setup` on an instance that already has an owner exits non-zero, so a first-run script that must be idempotent tests `GET /api/setup` (or the message) first.
 - Go: the same operations are `Service.SetupOwner(ctx, OwnerInput)` and `Service.CreateKey(ctx, KeyInput)` for an app with its own provisioning flow; `Service.OwnerExists(ctx)`, `Service.ListKeys(ctx)` and `Service.RevokeKey(ctx, id)` are the checks and the key list an offline command needs (the routes call them), so no app reads the identity tables. `cli.AddCommand(app, cmd)` adds a command to the root whichever of the two modules starts first.
 
@@ -275,6 +280,48 @@ printf '%s\n' "$OWNER_PASSWORD" | <app> identity setup --username owner --displa
 **`identity.setup`.** `offline` (the default) or `http`. Under `offline`, `POST /api/setup` is always refused with 403 `setup_offline` and a message that names `<app> identity setup`, on a fresh instance too, so a service started by mistake before the bootstrap cannot be claimed. `GET /api/setup` still answers (`setup_required: true`, `setup_over_http: false`). `http` restores the old behaviour and is for local development only: set `identity: {setup: http}` in the manifest or in a `SUBSTRATE_CONFIG` override.
 
 **Trust statement.** Whoever can run the binary against the database and the key file already controls the instance: they can read the database and the signing key and write rows or mint tokens directly. These commands add no authority; they make the same authority usable without an open setup window. They do not check who the operator is, and a local key's `local:operator` creator is a label, not a verified identity.
+
+## Outpost parity and migration
+
+Cerberus Outpost's `FileVerifier` (a JSON file of libs `auth.APIKey`, reloaded on every request) and this module verify the same kind of credential: a random token held by the caller, stored only as `libauth.HashKey(token)`, the hex SHA-256. The identity module uses that same function for every secret it stores, so the two stores are byte-compatible and Outpost's keys move over without being reissued. Nothing new is needed on the wire: no new protocol and no new service.
+
+| | Outpost (`FileVerifier`) | Substrate `identity` |
+|---|---|---|
+| Storage | JSON file of `auth.APIKey`, reloaded per request | `identity_credentials` table (SQLite or Postgres), read per request |
+| Hash | `auth.HashKey` (hex SHA-256) of the token | the same function, the same bytes |
+| Token on the wire | the bare token | `key_` + the token (see the prefix note) |
+| Issue | `outpost pair` (operator, local), token written to a 0600 file | `POST /api/identity/keys`, `identity key create` (offline), self-service `/api/identity/me/keys`, or a one-use pairing code another app redeems at `POST /api/pair` |
+| Name | `ID` (`Display` optional) | `name`, plus `id` |
+| Scopes | `["outpost.<plugin>"]` | any scopes the issuer holds |
+| Expiry | `ExpiresAt` | `expires_at` |
+| Revoke | `outpost revoke` (removes the row; next request refused) | `DELETE /api/identity/keys/{id}` or `Service.RevokeKey` (next request refused) |
+| Revoke reaches derived tokens | none minted | tokens this app minted from the key are refused at once |
+| Rotate with overlap | revoke and pair again (a gap) | `POST /api/identity/keys/{id}/rotate` `{overlap_minutes}` |
+| Who made it | not recorded | `created_by`; `KeyCreated` / `KeyRevoked` events; `last_used_at` |
+| Principal | `ID`, kind `service`, `Display` | `key:<id>`, kind `service`, `Display` = name, `Parent` = `user:<id>` when a person made it |
+| Short-lived tokens | none | `POST /api/token` (EdDSA JWT, JWKS at `/api/identity/jwks`) |
+
+**Import.** On the host of the Substrate app that takes over (the same boot as its server, see "Offline bootstrap"):
+
+1. Run setup first if the app has no owner (import needs one, as `key create` does).
+2. `<app> identity import-keys --file /path/to/outpost/credentials.json [--scopes b.read,b.write]`. Each row becomes a key with the same hash: id = the row's `ID`, name = `Display` (else `ID`), scopes = `--scopes` when given (Outpost's `outpost.<plugin>` scopes rarely mean anything to the new app) else the row's, expiry = `ExpiresAt`, created by `local:operator`. It prints `imported <id> (<name>) scopes=…` or `skipped <id> (already exists)` per row and never prints a secret (the file holds none). Go: `Service.ImportHashedKeys(ctx, keys, createdBy, scopeOverride)`.
+3. It is idempotent by id: a second run, or a run after some ids were revoked, imports nothing it already has (a revoked import stays revoked). Every row is validated before anything is stored; a hash already held under another id is refused.
+4. Point the controllers at the new app and have them send `Authorization: Bearer key_<their existing token>`.
+5. When every controller has moved, retire Outpost.
+
+**Prefix note.** This app tells credentials apart by prefix: `ses_` is a session, `key_` an API key, anything else a JWT. An imported Outpost token is sent as `key_` followed by the original token, unchanged; the bare token is not recognised (401). The stored hash is of the token without the prefix, which is exactly what Outpost stored, so no reissue is needed: only the client's header changes.
+
+**Rollback.** Revoke the imported ids (`DELETE /api/identity/keys/{id}` for each id the import printed). The import only reads the Outpost file, so Outpost, still running on its untouched file, keeps working throughout; pointing the controllers back is the whole rollback.
+
+**Creator continuity.** Unchanged by this: a key made by a person (`created_by: user:<id>`, including a rotated successor, which inherits `created_by`) works only while that person exists and is enabled, and never with more than they hold now. Disable them and their keys stop (401). Keys made offline (`local:operator`), by a module or service, or imported (`local:operator`, unless `createdBy` names a user) are not bound to anyone and keep working.
+
+**Client contract.**
+
+ A) pairing: an authenticated B session calls POST {B}/api/identity/pairing-codes {name, scopes, audiences?, ttl_minutes?, ttl_hours?} and gets 201 {code:"pair_…", expires_at}. A's backend then calls POST {B}/api/pair {code} and gets 201 {key:"key_…", credential, token_url, jwks_url}; an invalid or used code gets 401 invalid_code.
+ B) use: Authorization: Bearer key_… over private HTTPS. Bad or revoked → 401; missing scope → 403.
+ C) manage: GET, POST, DELETE /api/identity/keys[/{id}], and POST /api/identity/keys/{id}/rotate {overlap_minutes}. Self-service equivalents are under /api/identity/me/keys.
+
+The test `TestTwoIndependentAppsPairRotateRevokeImport` (`modules/identity/twoapps_test.go`) runs this contract between two independent apps over HTTP, in both directions.
 
 ## Config
 

@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/hollis-labs/libs/core/store"
+	libauth "github.com/hollis-labs/libs/security/auth"
 	"github.com/hollis-labs/substrate/apierr"
 )
 
@@ -51,7 +52,7 @@ func (s *Service) SetupLink(ctx context.Context, ttl time.Duration) (string, tim
 	now := s.now()
 	exp := now.Add(ttl)
 	_, err = s.db.st.ExecContext(ctx, s.db.q(`INSERT INTO identity_setup_tokens (id, token_hash, created_at, expires_at) VALUES (?,?,?,?)`),
-		newID("stk_"), hashToken(secret), now.Unix(), exp.Unix())
+		newID("stk_"), libauth.HashKey(secret), now.Unix(), exp.Unix())
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -73,7 +74,7 @@ func (d db) createOwnerWithToken(ctx context.Context, token string, u User, now 
 	}
 	return d.st.WriteTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		res, err := tx.ExecContext(ctx, d.q(`UPDATE identity_setup_tokens SET used_at = ? WHERE token_hash = ? AND used_at = 0 AND expires_at > ?`),
-			now.Unix(), hashToken(secret), now.Unix())
+			now.Unix(), libauth.HashKey(secret), now.Unix())
 		if err != nil {
 			return err
 		}

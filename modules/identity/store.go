@@ -3,11 +3,9 @@ package identity
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
 	"embed"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -15,6 +13,7 @@ import (
 
 	"github.com/hollis-labs/libs/core/store"
 	"github.com/hollis-labs/libs/core/store/migrate"
+	libauth "github.com/hollis-labs/libs/security/auth"
 )
 
 // The tables are prefixed identity_ and created by numbered migrations
@@ -107,6 +106,11 @@ type Credential struct {
 	CreatedAt  time.Time `json:"created_at"`
 	ExpiresAt  time.Time `json:"expires_at,omitzero"`
 	LastUsedAt time.Time `json:"last_used_at,omitzero"`
+	// Replaces is the key this one succeeded by rotation; ReplacedBy is its own successor,
+	// set when it was rotated (its ExpiresAt is then the end of the overlap, or unchanged
+	// for an overlap of 0).
+	Replaces   string `json:"replaces,omitempty"`
+	ReplacedBy string `json:"replaced_by,omitempty"`
 }
 
 func unix(t time.Time) int64 {
@@ -136,12 +140,10 @@ func randomString(n int) string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// hashToken is the stored form of a high-entropy secret: a fast hash is right
-// because the secret is 256 random bits, not a password.
-func hashToken(secret string) string {
-	sum := sha256.Sum256([]byte(secret))
-	return hex.EncodeToString(sum[:])
-}
+// Every stored secret (session, API key, pairing code, invite, setup and recovery link,
+// recovery code) is kept as libauth.HashKey of the secret: the hex SHA-256, the same
+// form libs' static API-key verifier (and Cerberus Outpost's credential file) stores.
+// A fast hash is right because the secret is high-entropy random bytes, not a password.
 
 // ---- users ----
 
@@ -282,7 +284,7 @@ func (d db) createSession(ctx context.Context, s Session, userID, secret string)
 		method = MethodPassword
 	}
 	_, err := d.st.ExecContext(ctx, d.q(`INSERT INTO identity_sessions (id, user_id, token_hash, created_at, expires_at, last_seen_at, user_agent, method) VALUES (?,?,?,?,?,?,?,?)`),
-		s.ID, userID, hashToken(secret), unix(s.CreatedAt), unix(s.ExpiresAt), unix(s.LastSeenAt), s.UserAgent, method)
+		s.ID, userID, libauth.HashKey(secret), unix(s.CreatedAt), unix(s.ExpiresAt), unix(s.LastSeenAt), s.UserAgent, method)
 	return err
 }
 
@@ -298,7 +300,7 @@ func (d db) sessionByToken(ctx context.Context, secret string, now time.Time) (S
 	var s Session
 	var userID string
 	var created, expires, seen, revoked int64
-	err := d.st.QueryRowContext(ctx, d.q(`SELECT id, user_id, created_at, expires_at, last_seen_at, user_agent, revoked_at FROM identity_sessions WHERE token_hash = ?`), hashToken(secret)).
+	err := d.st.QueryRowContext(ctx, d.q(`SELECT id, user_id, created_at, expires_at, last_seen_at, user_agent, revoked_at FROM identity_sessions WHERE token_hash = ?`), libauth.HashKey(secret)).
 		Scan(&s.ID, &userID, &created, &expires, &seen, &s.UserAgent, &revoked)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -369,8 +371,13 @@ func (d db) revokeSessionsExcept(ctx context.Context, userID, keep string, now t
 // ---- credentials ----
 
 func (d db) createCredential(ctx context.Context, c Credential, secret string) error {
-	_, err := d.st.ExecContext(ctx, d.q(`INSERT INTO identity_credentials (id, name, token_hash, scopes, audiences, created_by, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?)`),
-		c.ID, c.Name, hashToken(secret), strings.Join(c.Scopes, " "), strings.Join(c.Audiences, " "), c.CreatedBy, unix(c.CreatedAt), unix(c.ExpiresAt))
+	return d.insertCredential(ctx, d.st, c, libauth.HashKey(secret))
+}
+
+// insertCredential stores c with the hash of its secret (libauth.HashKey).
+func (d db) insertCredential(ctx context.Context, tx execer, c Credential, hash string) error {
+	_, err := tx.ExecContext(ctx, d.q(`INSERT INTO identity_credentials (id, name, token_hash, scopes, audiences, created_by, created_at, expires_at, replaces) VALUES (?,?,?,?,?,?,?,?,?)`),
+		c.ID, c.Name, hash, strings.Join(c.Scopes, " "), strings.Join(c.Audiences, " "), c.CreatedBy, unix(c.CreatedAt), unix(c.ExpiresAt), c.Replaces)
 	return err
 }
 
@@ -378,7 +385,7 @@ func scanCredential(row interface{ Scan(...any) error }) (Credential, int64, err
 	var c Credential
 	var scopes, aud string
 	var created, expires, revoked, used int64
-	if err := row.Scan(&c.ID, &c.Name, &scopes, &aud, &c.CreatedBy, &created, &expires, &revoked, &used); err != nil {
+	if err := row.Scan(&c.ID, &c.Name, &scopes, &aud, &c.CreatedBy, &created, &expires, &revoked, &used, &c.Replaces, &c.ReplacedBy); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Credential{}, 0, ErrNotFound
 		}
@@ -389,10 +396,10 @@ func scanCredential(row interface{ Scan(...any) error }) (Credential, int64, err
 	return c, revoked, nil
 }
 
-const credCols = "id, name, scopes, audiences, created_by, created_at, expires_at, revoked_at, last_used_at"
+const credCols = "id, name, scopes, audiences, created_by, created_at, expires_at, revoked_at, last_used_at, replaces, replaced_by"
 
 func (d db) credentialByToken(ctx context.Context, secret string, now time.Time) (Credential, error) {
-	c, revoked, err := scanCredential(d.st.QueryRowContext(ctx, d.q(`SELECT `+credCols+` FROM identity_credentials WHERE token_hash = ?`), hashToken(secret)))
+	c, revoked, err := scanCredential(d.st.QueryRowContext(ctx, d.q(`SELECT `+credCols+` FROM identity_credentials WHERE token_hash = ?`), libauth.HashKey(secret)))
 	if err != nil {
 		return Credential{}, err
 	}
@@ -435,6 +442,124 @@ func (d db) revokeCredential(ctx context.Context, id string, now time.Time) (Cre
 	return c, n > 0, err
 }
 
+// credentialByID is the key with id, revoked or not (revokedAt 0 when live).
+func (d db) credentialByID(ctx context.Context, q interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}, id string) (Credential, int64, error) {
+	return scanCredential(q.QueryRowContext(ctx, d.q(`SELECT `+credCols+` FROM identity_credentials WHERE id = ?`), id))
+}
+
+// keyLive reports whether the key with id may still be used at now: found is false when
+// there is no such row; live is false when it is revoked or past its expiry (which, for a
+// rotated key, is the end of its overlap). One primary-key lookup.
+func (d db) keyLive(ctx context.Context, id string, now time.Time) (found, live bool, err error) {
+	var expires, revoked int64
+	err = d.st.QueryRowContext(ctx, d.q(`SELECT expires_at, revoked_at FROM identity_credentials WHERE id = ?`), id).Scan(&expires, &revoked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	return true, revoked == 0 && (expires == 0 || now.Unix() < expires), nil
+}
+
+// ErrKeyNotLive is returned when rotating a key that is revoked, expired or already rotated.
+var ErrKeyNotLive = errors.New("identity: the key is revoked, expired or already rotated")
+
+// rotateCredential, in one transaction, checks that the key with id is live and not yet
+// rotated, stores the successor mint returns (with Replaces set to id), and marks the
+// predecessor replaced, ending it at until (zero keeps its expiry). It returns the
+// predecessor as it now is, the successor and the successor's secret.
+func (d db) rotateCredential(ctx context.Context, id string, now, until time.Time, mint func(Credential) (Credential, string)) (Credential, Credential, string, error) {
+	var pred, succ Credential
+	var key string
+	err := d.st.WriteTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		p, revoked, err := d.credentialByID(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if revoked != 0 || p.ReplacedBy != "" || (!p.ExpiresAt.IsZero() && !now.Before(p.ExpiresAt)) {
+			return ErrKeyNotLive
+		}
+		c, secret := mint(p)
+		c.Replaces = p.ID
+		if err := d.insertCredential(ctx, tx, c, libauth.HashKey(secret)); err != nil {
+			return err
+		}
+		end := p.ExpiresAt
+		if !until.IsZero() && (end.IsZero() || until.Before(end)) {
+			end = until
+		}
+		res, err := tx.ExecContext(ctx, d.q(`UPDATE identity_credentials SET replaced_by = ?, expires_at = ? WHERE id = ? AND revoked_at = 0 AND replaced_by = ''`), c.ID, unix(end), p.ID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrKeyNotLive
+		}
+		p.ReplacedBy, p.ExpiresAt = c.ID, end
+		pred, succ, key = p, c, secret
+		return nil
+	})
+	return pred, succ, key, err
+}
+
+// retireRotated marks revoked the rotated keys whose overlap ended by now (revoked_at is
+// the end of the overlap) and returns them as they were, so each is reported once.
+func (d db) retireRotated(ctx context.Context, now time.Time) ([]Credential, error) {
+	rows, err := d.st.QueryContext(ctx, d.q(`SELECT `+credCols+` FROM identity_credentials WHERE replaced_by <> '' AND revoked_at = 0 AND expires_at <> 0 AND expires_at <= ?`), now.Unix())
+	if err != nil {
+		return nil, err
+	}
+	var due []Credential
+	for rows.Next() {
+		c, _, err := scanCredential(rows)
+		if err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		due = append(due, c)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	var out []Credential
+	for _, c := range due {
+		res, err := d.st.ExecContext(ctx, d.q(`UPDATE identity_credentials SET revoked_at = ? WHERE id = ? AND revoked_at = 0`), unix(c.ExpiresAt), c.ID)
+		if err != nil {
+			return out, err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// importCredential stores c under an existing hash unless a key with c.ID exists
+// (created false: nothing changed).
+func (d db) importCredential(ctx context.Context, c Credential, hash string) (created bool, err error) {
+	err = d.st.WriteTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		var n int
+		if err := tx.QueryRowContext(ctx, d.q(`SELECT COUNT(*) FROM identity_credentials WHERE id = ?`), c.ID).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return nil
+		}
+		if err := d.insertCredential(ctx, tx, c, hash); err != nil {
+			if isUnique(err) {
+				return ErrConflict
+			}
+			return err
+		}
+		created = true
+		return nil
+	})
+	return created, err
+}
+
 // ---- pairing ----
 
 type pairingCode struct {
@@ -450,7 +575,7 @@ type pairingCode struct {
 
 func (d db) createPairingCode(ctx context.Context, p pairingCode, secret string) error {
 	_, err := d.st.ExecContext(ctx, d.q(`INSERT INTO identity_pairing_codes (id, code_hash, name, scopes, audiences, key_ttl_seconds, created_by, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?)`),
-		p.ID, hashToken(secret), p.Name, strings.Join(p.Scopes, " "), strings.Join(p.Audiences, " "), int64(p.KeyTTL/time.Second), p.CreatedBy, unix(p.CreatedAt), unix(p.ExpiresAt))
+		p.ID, libauth.HashKey(secret), p.Name, strings.Join(p.Scopes, " "), strings.Join(p.Audiences, " "), int64(p.KeyTTL/time.Second), p.CreatedBy, unix(p.CreatedAt), unix(p.ExpiresAt))
 	return err
 }
 
@@ -463,7 +588,7 @@ func (d db) redeemPairingCode(ctx context.Context, secret string, now time.Time,
 		var p pairingCode
 		var scopes, aud string
 		var ttl, created, expires, used int64
-		err := tx.QueryRowContext(ctx, d.q(`SELECT id, name, scopes, audiences, key_ttl_seconds, created_by, created_at, expires_at, used_at FROM identity_pairing_codes WHERE code_hash = ?`), hashToken(secret)).
+		err := tx.QueryRowContext(ctx, d.q(`SELECT id, name, scopes, audiences, key_ttl_seconds, created_by, created_at, expires_at, used_at FROM identity_pairing_codes WHERE code_hash = ?`), libauth.HashKey(secret)).
 			Scan(&p.ID, &p.Name, &scopes, &aud, &ttl, &p.CreatedBy, &created, &expires, &used)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
@@ -483,8 +608,7 @@ func (d db) redeemPairingCode(ctx context.Context, secret string, now time.Time,
 			return ErrNotFound
 		}
 		c, secretKey := mint(p)
-		if _, err := tx.ExecContext(ctx, d.q(`INSERT INTO identity_credentials (id, name, token_hash, scopes, audiences, created_by, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?)`),
-			c.ID, c.Name, hashToken(secretKey), strings.Join(c.Scopes, " "), strings.Join(c.Audiences, " "), c.CreatedBy, unix(c.CreatedAt), unix(c.ExpiresAt)); err != nil {
+		if err := d.insertCredential(ctx, tx, c, libauth.HashKey(secretKey)); err != nil {
 			return err
 		}
 		out, key = c, secretKey
