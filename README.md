@@ -7,9 +7,13 @@ manifest (`substrate.yaml`) plus its own engine; updating the framework is one v
 listeners, and every module is optional: the manifest picks a variant and profiles, the builder generates
 a wiring file that imports only what was selected, and `go build` does the rest.
 
-> **Status: v0.1.0.** Config, logging, health, HTTP host, capability report, auth, policy, secrets,
-> SQLite/migrations, MCP, the plugin host and a CLI skeleton exist. See [`docs/status.md`](docs/status.md).
-> Pre-1.0: APIs and the manifest schema may change in minor releases.
+**v0.2.0** · [Release notes and manual upgrades](CHANGELOG.md#020---2026-12-18) · [Module status](docs/status.md)
+
+For an existing Go app, review the [compatibility policy](docs/compat-policy.md) and
+run `substrate upgrade -dir . -to v0.2.0 -dry-run` from the app directory with the
+Substrate CLI installed. Before 1.0, minor versions may break APIs or the manifest.
+See [automatic connection setup](docs/identity.md#automatic-connection-setup) for
+one-time pairing with an expected set of scopes.
 
 ## Example
 

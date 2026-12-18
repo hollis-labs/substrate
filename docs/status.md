@@ -1,12 +1,14 @@
 # Status
 
-v0.1.0 (2026-11-02). Pre-1.0: APIs and the manifest schema may change in minor releases.
+v0.2.0 (2026-12-18). Pre-1.0: APIs and the manifest schema may change in minor releases.
 
 ## Built
 
 - Manifest schema + validator, builder (`validate`, `modules`, `generate`, `build`), module registry. `substrate scan-public`: the public-hygiene scan as a subcommand (embedded `scripts/scan-public`, run with `python3 -I`), so apps carry no copy of the script; a Go port is optional and not started.
 - Modules: config, logging, health, httphost (over libs app-host), capabilities, database (SQLite or Postgres; named stores that may be down: degraded health with 200, 503 gate, reconnect with backoff, deploy-step migrations), auth, policy,
-  secrets, cli, mcp, pluginhost. Every catalogue module is `ready`.
+  identity, connections, secrets, cli, mcp, pluginhost, events, genui, queue, scheduler, router and telemetry.
+- Connection discovery is opt-in. A provider with the public pairing route can advertise exact scope matching.
+  The consumer supplies the expected scopes when redeeming a code. See [automatic connection setup](identity.md#automatic-connection-setup).
 - Profiles: `minimal` (config, logging, health) and `agentic` (adds capabilities, secrets, auth, mcp, with httphost).
 - Boot hooks: `boot.StartWith` with `AfterConfig` (once, after the config override) and `Before[<module>]` (just before that module starts); `boot.Start` is unchanged. No first-class data directory yet.
 - Examples: hello-service, hello-app-host, hello-cli, hello-agentic. Acceptance: flag test (`e2e/`) compares the
@@ -26,7 +28,6 @@ v0.1.0 (2026-11-02). Pre-1.0: APIs and the manifest schema may change in minor r
 
 ## Next
 
-- `gui-shell` profile (frontend; repo location to be settled) and Hadron as the first real app.
 - Cosign keyless signing of release artifacts (optional; checksums ship today).
 
 ## Known limitations

@@ -5,7 +5,14 @@ minor releases may break APIs.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+This pre-1.0 release includes manual upgrades from v0.1.0. Review the breaking
+changes below before regenerating an app. See the [upgrade guide](docs/compat-policy.md#moving-an-app-substrate-upgrade).
+
 ### Added
+
+- App pairing (#113). With service discovery enabled, providers that expose identity's public pairing route advertise `pairing.expected_scopes`. Consumers can require an exact match before a code is spent. A mismatch leaves the code usable. Omit the field for legacy pairing. Explicit null is invalid. Missing scope descriptions fall back to their IDs. See [automatic setup](docs/identity.md#automatic-connection-setup).
 
 - `identity`: API-key parity with Cerberus Outpost (#111). Key rotation with an overlap: `Service.RotateKey`, `POST /api/identity/keys/{id}/rotate` and `/api/identity/me/keys/{id}/rotate` `{overlap_minutes}`; the successor keeps name, scopes, audiences, creator and lifetime and records its predecessor (additive migration 0007, `replaces` / `replaced_by`), and the hourly sweep revokes the predecessor when the overlap ends. Outpost import: `Service.ImportHashedKeys` and `<app> identity import-keys --file [--scopes]` take a libs static-key file under its existing hashes, idempotent by id; the holder sends `key_<original token>`. A token this app minted from a key is refused once that key is revoked or past its expiry or overlap. Every stored secret now uses libs `auth.HashKey` (the duplicate `hashToken` is gone; the same hex SHA-256, byte-identical rows, no data migration). See docs/identity.md "Outpost parity and migration".
 - `identity.cookie_name`, and a session cookie named for the copy of the app: `<app>_<8 hex>_session` when `public_url` is set (hash of it) or `httphost.addr` names a port other than 8080 (hash of `port:<port>`), else `<app>_session` as before. Two copies of one app on one host no longer overwrite each other's session (cookies ignore the port). `Service.CookieName()` reports the name. (migration: none; an app with `public_url` or a non-default port gets a new cookie name once, so its people sign in again; set `cookie_name: <app>_session` to keep the old one)
@@ -28,11 +35,10 @@ minor releases may break APIs.
 
 ### Breaking
 
-- MCP HTTP defaults now permit only localhost/loopback Hosts and same-origin browser requests, following `mcp/plugin-mcp` v0.10.0. Configure `mcp.allowed_hosts` with trusted HTTP authorities for public/proxy listeners and `mcp.allowed_origins` for cross-origin browser clients. Lists replace library defaults; include loopback explicitly when needed. No-Origin CLI clients remain supported.
-- Recovered startup option/mount panics return a shared panic reference rather than raw panic detail. Database OnChange callback panics log only their reference and boundary; callback processing remains contained.
-
-- `identity`: the first-run setup over HTTP is closed by default. New config `identity.setup`: `offline` (the default) or `http`. Under `offline`, `POST /api/setup` is always refused, 403 `setup_offline`, with a message naming `<app> identity setup`; before, the first caller to reach an empty instance became its owner (an agent on the same host did exactly that through the loopback setup). `GET /api/setup` still answers, now also with `setup_over_http`. Why a default and not an opt-in: loopback is not a boundary, and a service started before its bootstrap must not be claimable. An app, a test or a script that relied on `POST /api/setup` either creates the owner offline (below) or opts back in with `identity: {setup: http}` in its manifest config or `SUBSTRATE_CONFIG`, for local development only. Under `http` nothing changes (`setup_closed` 409 once an owner exists). (migration: none; set `identity.setup: http` where the HTTP first-run is still wanted, otherwise run `<app> identity setup` before the first start)
-- The `sqlite` module is now `database`, on libs `core/store` with a `driver` of `sqlite` (default) or `postgres`. Config moves from `sqlite.*` to `database.sqlite.*`; `sqlite.UseMigrations` and `sqlite.From` become `database.UseMigrations` and `database.From`. Postgres connection strings are secrets: `dsn_file`/`dsn_env` (and `migrate_dsn_*`), never written in config. (migration: none; pre-release, no consumers)
+- MCP HTTP now defaults to loopback hosts and same-origin browser requests. Configure `mcp.allowed_hosts` and `mcp.allowed_origins` for trusted reverse proxies and browser origins. Lists replace the defaults, so include loopback if needed. CLI clients without an Origin header remain supported. (migration: none)
+- Recovered startup and mount panics report a reference. Database OnChange callback panics log the reference and boundary. Update diagnostics that rely on raw panic details. (migration: none)
+- Identity defaults to offline owner setup. Use `<app> identity setup --username NAME` or a [single-use setup link](docs/identity.md#setup-links). For local development you can explicitly set `identity.setup: http` to allow first-run setup over HTTP. (migration: none)
+- Replace the `sqlite` module with `database`. Move `sqlite.*` settings to `database.sqlite.*` and change `sqlite.UseMigrations` and `sqlite.From` to their `database` equivalents. SQLite remains the default driver. For Postgres, supply connection strings through `dsn_file` or `dsn_env` and the corresponding `migrate_dsn_*` settings. (migration: none)
 
 ### Added
 
