@@ -65,6 +65,15 @@
 //	                 https is believed (cookies Secure). trusted_proxy: true is the
 //	                 loopback case. Nobody else's forwarded headers count.
 //	passkeys:        false turns passkeys off even with a secure public_url.
+//	cookie_name:     the session cookie's name (letters, digits, "_", "-", "."; at most
+//	                 64). Default: "<app>_session" when nothing tells this copy of the app
+//	                 from another; otherwise "<app>_<8 hex>_session", the hex the start of
+//	                 the SHA-256 of the instance discriminator: public_url (lower-cased)
+//	                 when it is set, else "port:<port>" when httphost.addr names a port
+//	                 other than httphost's default 8080. Cookies ignore the port (RFC 6265
+//	                 §8.5), so two copies of one app on one host shared a single cookie and
+//	                 signed each other out. Both inputs are config, so a restart keeps the
+//	                 name; changing public_url or the port changes it (people sign in again).
 //	require_second_factor: roles (e.g. [owner, admin]) whose accounts must have TOTP or a
 //	                 passkey; until they do, their sessions carry no scopes (totp.go).
 //
@@ -228,7 +237,7 @@ func parseConfig(app *module.App) (config, error) {
 	}
 	c := config{
 		issuer: str("issuer", app.Name), audience: str("audience", app.Name),
-		cookie: app.Name + "_session", keyFile: str("key_file", "identity-signing.key"),
+		keyFile:     str("key_file", "identity-signing.key"),
 		minPassword: num("min_password", 12), cost: num("bcrypt_cost", 12), secure: str("secure_cookies", "auto"),
 		origins: map[string]bool{},
 	}
@@ -264,6 +273,9 @@ func parseConfig(app *module.App) (config, error) {
 	}
 	c.allowNewKey, _ = m["allow_new_signing_key"].(bool)
 	var err error
+	if c.cookie, err = cookieName(app, str("cookie_name", ""), c.publicURL); err != nil {
+		return c, err
+	}
 	if c.sessionTTL, err = dur("session_ttl", "720h"); err != nil {
 		return c, err
 	}
